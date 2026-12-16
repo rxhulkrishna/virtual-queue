@@ -12,6 +12,12 @@ async function session(path, mobile = false) {
   })
   page.setDefaultTimeout(7000)
   page.on('pageerror', e => errors.push(e.message))
+  page.on('response', response => {
+    const type = response.request().resourceType()
+    if (['script', 'stylesheet', 'image'].includes(type) && !response.ok()) {
+      errors.push(type + ' failed: ' + new URL(response.url()).pathname)
+    }
+  })
   await page.goto(path)
   return page
 }
@@ -23,12 +29,17 @@ try {
   const visitor = await session(url, true)
   await visitor.locator('#count').getByText('0').waitFor()
   if (process.env.PREVIEW) await visitor.screenshot({path:'/tmp/vq-home.png'})
+  assert.ok(await visitor.locator('.art img').evaluate(img => img.naturalWidth > 0))
   await visitor.click('#join')
   await visitor.getByText('You’re next').waitFor()
   await visitor.click('#copy')
   await visitor.getByText('Link copied').waitFor()
   const link = await visitor.evaluate(() => navigator.clipboard.readText())
   assert.ok(link === visitor.url() && link.startsWith(url + '/ticket#'))
+  await visitor.goto(url)
+  await visitor.getByRole('button', { name: /Reopen my ticket/ }).click()
+  await visitor.getByText('You’re next').waitFor()
+  assert.ok(visitor.url() === link, 'Same-browser recovery must preserve the original ticket link')
   await visitor.context().close()
   await staff.getByText('Call next · A001').waitFor()
   await staff.route('**/api/staff/queue', route => route.abort())
@@ -52,6 +63,9 @@ try {
   await staff.getByText('No one is waiting.').waitFor()
   await recovered.getByText('Now calling · A002').waitFor()
   assert.equal(await recovered.textContent('#number'), 'A001')
+  await staff.click('#out')
+  await staff.getByRole('button', { name: 'Sign in' }).waitFor()
+  assert.equal(await staff.locator('#desk').isVisible(), false)
   assert.deepEqual(errors, [])
   console.log('Passed: visitor, staff, private recovery, live calls and empty queue')
 } finally {

@@ -1,9 +1,9 @@
+import { POLL_INTERVAL_MS } from '../config/client.js'
+
 export const $ = id => document.getElementById(id)
 export const show = (id, value) => {
   if ($(id).textContent !== String(value)) $(id).textContent = value
 }
-export const label = id => id ? 'A' + String(id).padStart(3, '0') : '—'
-export const token = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2,'0')).join('')
 
 let busy = false
 let version = 0
@@ -40,5 +40,5 @@ export function poll(load, render, onError) {
     } finally { polling = false }
   }
   refresh()
-  setInterval(refresh, 1500)
+  setInterval(refresh, POLL_INTERVAL_MS)
 }

@@ -1,7 +1,14 @@
+import { API_BASE, REQUEST_TIMEOUT_MS } from '../config/client.js'
+
 async function post(path, body, staffKey) {
-  const response = await fetch('/api/' + path, {
-    method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(8000),
-    headers: { 'Content-Type': 'application/json', ...(staffKey && { Authorization: 'Bearer ' + staffKey }) }
+  const headers = { 'Content-Type': 'application/json' }
+  if (staffKey) headers.Authorization = 'Bearer ' + staffKey
+
+  const response = await fetch(API_BASE + path, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   })
   const data = await response.json()
   if (!response.ok) throw Error(data.error)

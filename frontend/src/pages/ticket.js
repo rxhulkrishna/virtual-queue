@@ -1,19 +1,6 @@
-import { api } from './api.js'
-import { $, show, label, token, run, poll } from './ui.js'
-
-export function mountHome() {
-  poll(api.summary, data => {
-    show('count', data.count)
-    show('current', label(data.current))
-  })
-  if (localStorage.ticket) show('join', 'Reopen my ticket →')
-  $('join').onclick = () => run($('join'), async () => {
-    const key = await navigator.locks.request('join', () => localStorage.ticket ||= token())
-    const data = await api.join(key)
-    if (data.status === 'called') localStorage.removeItem('ticket')
-    location.assign('/ticket#' + key)
-  })
-}
+import { api } from '../api/api.js'
+import { $, show, run, poll } from '../shared/ui.js'
+import { label } from '../shared/tickets.js'
 
 export function mountTicket() {
   const key = location.hash.slice(1)

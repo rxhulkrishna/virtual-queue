@@ -1,44 +1,78 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Virtual Queue</title>
-<link rel="stylesheet" href="/style.css">
-<header><nav>
-<a href="/" class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#006957"/><path d="M7 10h22v5a3 3 0 0 0 0 6v5H7v-5a3 3 0 0 0 0-6Z" fill="#aff6d5"/><path d="m13 18 3 3 6-6" stroke="#005447" stroke-width="2.4" fill="none"/></svg>Virtual Queue</a>
-<a id="switch" href="/staff">Staff access ↗</a>
-</nav></header>
-<main>
-<section id="home" hidden>
-<div class="art"><img src="/ticket.svg" alt=""></div>
-<div class="pad">
-<small>Main counter</small>
-<h1>Join the queue</h1>
-<p>Take a ticket and follow your place in line from anywhere nearby.</p>
-<div class="stats"><div>Waiting<span id="count">—</span></div><div>Now calling<span id="current">—</span></div></div>
-<button id="join">Join queue <b>→</b></button>
-</div></section>
-<section id="private" class="pad" hidden>
-<small>Main counter · Private ticket</small>
-<div class="stub" aria-live="polite"><strong id="number">—</strong><h1 id="status">Checking ticket…</h1><p id="position"></p></div>
-<p id="serving"></p>
-<button id="copy" disabled>Copy private link</button>
-<p class="note">Keep this link private. Anyone with it can view your ticket.</p>
-</section>
-<section id="staff" class="pad" hidden>
-<small>Main counter</small><h1>Staff dashboard</h1>
-<form id="login"><label for="key">Staff key</label><input id="key" type="password" required autocomplete="current-password"><button>Sign in</button></form>
-<div id="desk" hidden>
-<div class="stats"><div>Waiting<span id="total"></span></div><div>Now calling<span id="called"></span></div></div>
-<button id="call" disabled>Call next</button>
-<button class="secondary" id="add">+ Add walk-in</button>
-<p id="receipt" role="status"></p>
-<h2>Waiting list</h2><div id="line"></div>
-<button class="link" id="out">Sign out</button>
-</div></section>
-<p role="alert" id="error"></p>
-<p role="status" id="connection"></p>
-<footer id="help">Need help joining? Ask staff for a walk-in ticket.</footer>
-</main>
-<script type="module" src="/app.js"></script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Virtual Queue</title>
+  <link rel="stylesheet" href="/styles/main.css">
+  <script type="module" src="/src/app.js"></script>
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="/" class="brand">
+        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="11" fill="#006957"/>
+          <path d="M7 10h22v5a3 3 0 0 0 0 6v5H7v-5a3 3 0 0 0 0-6Z" fill="#aff6d5"/>
+          <path d="m13 18 3 3 6-6" stroke="#005447" stroke-width="2.4" fill="none"/>
+        </svg>
+        Virtual Queue
+      </a>
+      <a id="switch" href="/staff">Staff access ↗</a>
+    </nav>
+  </header>
+
+  <template id="queueStats">
+    <div>Waiting<span data-count>—</span></div>
+    <div>Now calling<span data-current>—</span></div>
+  </template>
+
+  <main>
+    <section id="home" hidden>
+      <div class="art"><img src="/assets/ticket.svg" alt=""></div>
+      <div class="pad">
+        <small>Main counter</small>
+        <h1>Join the queue</h1>
+        <p>Take a ticket and follow your place in line from anywhere nearby.</p>
+        <div id="homeStats" class="stats"></div>
+        <button id="join">Join queue <b>→</b></button>
+      </div>
+    </section>
+
+    <section id="private" class="pad" hidden>
+      <small>Main counter · Private ticket</small>
+      <div class="stub" aria-live="polite">
+        <strong id="number">—</strong>
+        <h1 id="status">Checking ticket…</h1>
+        <p id="position"></p>
+      </div>
+      <p id="serving"></p>
+      <button id="copy" disabled>Copy private link</button>
+      <p class="note">Keep this link private. Anyone with it can view your ticket.</p>
+    </section>
+
+    <section id="staff" class="pad" hidden>
+      <small>Main counter</small>
+      <h1>Staff dashboard</h1>
+      <form id="login">
+        <label for="key">Staff key</label>
+        <input id="key" type="password" required autocomplete="current-password">
+        <button>Sign in</button>
+      </form>
+      <div id="desk" hidden>
+        <div id="staffStats" class="stats"></div>
+        <button id="call" disabled>Call next</button>
+        <button class="secondary" id="add">+ Add walk-in</button>
+        <p id="receipt" role="status"></p>
+        <h2 id="lineHeading">Waiting list</h2>
+        <ol id="line" aria-labelledby="lineHeading"></ol>
+        <button class="link" id="out">Sign out</button>
+      </div>
+    </section>
+
+    <p role="alert" id="error"></p>
+    <p role="status" id="connection"></p>
+    <footer id="help">Need help joining? Ask staff for a walk-in ticket.</footer>
+  </main>
+</body>
 </html>

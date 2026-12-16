@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { QueueChanged, TicketUnavailable } from './queue.js'
+import { QueueChanged, TicketUnavailable } from '../services/queue.js'
 
 const digest = value => createHash('sha256').update(value).digest()
 

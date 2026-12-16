@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { migrate } from '../database/migrate.js'
 
 export function openRepository(file) {
   mkdirSync(dirname(file), { recursive: true })
@@ -23,14 +24,12 @@ export function openRepository(file) {
   const read = operation => transaction('BEGIN', operation)
   const write = operation => transaction('BEGIN IMMEDIATE', operation)
 
-  write(() => {
-    const version = get('PRAGMA user_version').user_version
-    if (version > 1) throw Error('Database schema is newer than this server')
-    if (version === 0) {
-      db.exec(readFileSync(new URL('./migrations/001-tickets.sql', import.meta.url), 'utf8'))
-      db.exec('PRAGMA user_version=1')
-    }
-  })
+  try {
+    write(() => migrate(db))
+  } catch (error) {
+    db.close()
+    throw error
+  }
 
   const waiting = "SELECT id, source FROM tickets WHERE status='waiting' ORDER BY id"
   return {

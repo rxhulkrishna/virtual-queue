@@ -9,9 +9,11 @@
 ## Project structure
 
 - Keep the browser and server in `frontend/` and `backend/`. Run both from the repository root with `npm start`. The README distinguishes installed technologies from proposed upgrades.
-- In `frontend/`, select screens in `app.js`, keep visitor and staff behavior in their feature modules, put reusable UI behavior in `ui.js`, and send HTTP requests through `api.js`. Register new public assets in the server allowlist. Never expose server modules, environment files or database files.
-- In `backend/`, keep startup and HTTP parsing in `server.js`. Validate input, authenticate staff and map errors in `routes.js`. Put queue rules and transaction boundaries in `queue.js`. Keep SQL and SQLite connection handling in `repository.js` and schema changes in numbered files under `migrations/`.
-- Add new migrations in order and advance `PRAGMA user_version` in the same transaction. Preserve applied migrations. Test upgrade from the previous schema and fresh startup. Keep SQLite transaction callbacks synchronous.
+- Read `docs/roadmap.md` for proposed features and their acceptance checks. Keep verified capabilities distinct from proposals.
+- In `frontend/src/`, register screens in `app.js`. Keep screen state and user actions in `pages/`. Extract reusable views into `components/` and pass them data from pages. Keep HTTP requests in `api/`, public settings in `config/`, and shared UI and ticket helpers in `shared/`. Keep styles and images under `frontend/styles/` and `frontend/assets/`.
+- Add each new browser module or asset to the explicit allowlist in `backend/http/assets.js`. Never serve server modules, database files or credentials. Never put secrets in browser configuration.
+- In `backend/`, assemble dependencies in `server.js` and read environment variables in `config/`. Keep authentication, request validation and HTTP errors in `http/`. Put queue rules and transaction boundaries in `services/`, SQL queries and transaction implementation in `repositories/`, and migration code under `database/`.
+- Add numbered SQL files to `backend/database/migrations/` and append each filename to `backend/database/migrate.js`. Advance `PRAGMA user_version` in the same transaction. Preserve applied migrations. Test upgrades and fresh startup. Keep SQLite transaction callbacks synchronous.
 - When changing an endpoint, update the browser client, server route, README contract and relevant tests together. Keep browser credentials out of logs and avoid adding staff keys to persistent browser storage.
 
 ## Verification

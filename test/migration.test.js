@@ -4,8 +4,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
-import { openRepository } from '../backend/repository.js'
-import { createQueue } from '../backend/queue.js'
+import { openRepository } from '../backend/repositories/tickets.js'
+import { createQueue } from '../backend/services/queue.js'
 
 test('upgrade the original unversioned queue without losing tickets or retry keys', t => {
   const dir = mkdtempSync(tmpdir() + '/queue-migration-')

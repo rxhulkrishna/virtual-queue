@@ -6,26 +6,22 @@ Virtual Queue puts self-service visitors and staff-assisted walk-ins in one firs
 
 The frontend and backend live in one repository. One Node process serves both on the same origin, so local development needs one command and no cross-origin configuration. Browser code communicates with the backend through JSON over HTTP.
 
-```text
-frontend/
-  index.html, style.css, ticket.svg   Page structure and visual assets
-  app.js                             Selects the view by URL
-  visitor.js, staff.js               Screen behavior and user actions
-  ui.js                              Shared rendering, polling and action state
-  api.js                             Browser HTTP client
-backend/
-  server.js                          Startup, static allowlist and HTTP parsing
-  routes.js                          Staff authentication, validation and error mapping
-  queue.js                           Queue operations and transaction boundaries
-  repository.js                      SQLite queries and transaction implementation
-  migrations/001-tickets.sql         Initial schema
-test/
-  fixture.js                         Temporary database and server processes
-  migration.test.js, queue.test.js   Upgrade, concurrency and access tests
-  browser.js                         Playwright workflow across browser sessions
-docs/codex-evidence.md               Verified results and limitations
-data/                                Local database, excluded from Git
-```
+### Where to make changes
+
+| Path | Responsibility |
+| --- | --- |
+| `frontend/index.html`, `frontend/styles/`, `frontend/assets/` | Accessible page markup, CSS and illustrations |
+| `frontend/src/app.js` and `frontend/src/pages/` | Map URLs to pages. Each page handles user actions and its own screen state. |
+| `frontend/src/components/` | Render queue statistics and the waiting list from data passed by a page. |
+| `frontend/src/api/` and `frontend/src/config/` | Send requests and define public API, polling and timeout settings. |
+| `frontend/src/shared/` | Format ticket numbers, generate keys and coordinate polling with user actions. |
+| `backend/server.js` and `backend/config/` | Load environment settings, connect dependencies and start HTTP on loopback. |
+| `backend/http/` | Serve allowlisted frontend files, authenticate operators, validate requests and translate errors. |
+| `backend/services/` | Apply queue rules and choose read or write transactions. |
+| `backend/repositories/` | Run parameterized ticket queries and SQLite transactions. |
+| `backend/database/` | Apply ordered SQL migrations and track the schema version. |
+| `test/` | Test HTTP access, migrations, concurrent requests and complete browser workflows with temporary databases. |
+| `docs/` | Keep the feature roadmap and contest evidence. |
 
 For example, **Call next** sends the ticket number currently at the head of the staff list. The route verifies staff access. The queue service checks that number against the database inside a write transaction. A repeat call for the same number returns the original ID and leaves the next visitor waiting.
 
@@ -56,6 +52,10 @@ Keep the current stack for the single-counter demo. The following upgrades are r
 
 ## Planned release scope
 
+**Recommended next milestone** — Finish a single visit. Today A001 can still direct a visitor to the counter after A002 is called. Add arrival, completion and missed-turn outcomes, then require staff to resolve the active ticket before calling another. Confirm the return window and recall policy with counter staff first.
+
+The [prioritized roadmap](docs/roadmap.md) pairs each proposal with UI changes, backend rules and acceptance checks. The following list describes the target release, including capabilities already in the local demo.
+
 - Visitor view with live position, a private tracking link, leave and one deferral.
 - Protected staff dashboard with walk-in entry, call, arrival, completion, cancellation, and pause controls.
 - Public counter display with the current join QR and public ticket numbers.
@@ -80,7 +80,7 @@ Open [the visitor page](http://127.0.0.1:3000/) and [staff access](http://127.0.
 
 ### Database setup and migration
 
-On startup, `backend/repository.js` applies `backend/migrations/001-tickets.sql` inside a write transaction and sets SQLite `user_version` to 1. This initializes a new `data/queue.sqlite` or upgrades the original unversioned milestone database in place. The server rejects newer schema versions. Before upgrading an existing file, stop the server and back up the file. The queue starts empty and needs no seed or separate migration command. Restarting reuses the file. To try a separate empty queue, start with `QUEUE_DB=data/demo.sqlite npm start` using a new filename. Keep the database private.
+On startup, `backend/database/migrate.js` applies `backend/database/migrations/001-tickets.sql` inside a write transaction and sets SQLite `user_version` to 1. This initializes a new `data/queue.sqlite` or upgrades the original unversioned milestone database in place. The server rejects newer schema versions. Before upgrading an existing file, stop the server and back up the file. The queue starts empty and needs no seed or separate migration command. Restarting reuses the file. To try a separate empty queue, start with `QUEUE_DB=data/demo.sqlite npm start` using a new filename. Keep the database private.
 
 ### Verify the workflow
 
@@ -95,7 +95,7 @@ npx playwright install chromium --only-shell
 npm run test:browser
 ```
 
-Tests start temporary loopback servers with generated credentials and isolated SQLite files. The API suite races requests across two Node processes and reopens the database after restart. The browser suite uses isolated Chromium contexts and simulates a failed dashboard refresh. Both commands passed locally. See the [Evidence Pack](docs/codex-evidence.md) for results.
+Tests start temporary loopback servers with generated credentials and isolated SQLite files. The HTTP tests check that application pages are available and backend files stay private. The API suite races requests across two Node processes and reopens the database after restart. The browser suite uses isolated Chromium contexts and simulates a failed dashboard refresh. Both commands passed locally. See the [Evidence Pack](docs/codex-evidence.md) for results.
 
 ### Boundaries
 
