@@ -7,10 +7,11 @@ import { randomUUID } from 'node:crypto'
 export async function fixture() {
   const dir = mkdtempSync(tmpdir() + '/queue-')
   const key = randomUUID()
+  const database = dir + '/test.db'
   const children = []
   async function start() {
     const child = spawn(process.execPath, ['backend/server.js'], {
-      env: { ...process.env, QUEUE_DB: dir + '/test.db', PORT: '0', STAFF_KEY: key },
+      env: { ...process.env, QUEUE_DB: database, PORT: '0', STAFF_KEY: key },
       stdio: ['ignore','pipe','inherit']
     })
     children.push(child)
@@ -22,5 +23,5 @@ export async function fixture() {
       if (child.kill()) await once(child, 'exit')
     }))
   }
-  return { key, start, stop, async close() { await stop(); rmSync(dir, {recursive:true}) } }
+  return { key, database, start, stop, async close() { await stop(); rmSync(dir, {recursive:true}) } }
 }

@@ -5,11 +5,13 @@
 - Read README.md for the current scope and docs/codex-evidence.md for the contest evidence format.
 - Build and verify one complete workflow at a time. Start with visitor join, walk-in entry, call next, and private ticket recovery across separate browser sessions.
 - Maintain working setup, migration, and verification instructions in README.md as they become available.
+- Delegate frontend and backend implementation to separate sub-agents when both areas are in scope. Give each agent ownership of its area, coordinate API changes, and verify the integrated workflow.
 
 ## Project structure
 
 - Keep the browser and server in `frontend/` and `backend/`. Run both from the repository root with `npm start`. The README distinguishes installed technologies from proposed upgrades.
 - Read `docs/roadmap.md` for proposed features and their acceptance checks. Keep verified capabilities distinct from proposals.
+- Read `DESIGN.md` before changing the UI. Build on the service-counter layout, visual tokens and interaction patterns documented there.
 - In `frontend/src/`, register screens in `app.js`. Keep screen state and user actions in `pages/`. Extract reusable views into `components/` and pass them data from pages. Keep HTTP requests in `api/`, public settings in `config/`, and shared UI and ticket helpers in `shared/`. Keep styles and images under `frontend/styles/` and `frontend/assets/`.
 - Add each new browser module or asset to the explicit allowlist in `backend/http/assets.js`. Never serve server modules, database files or credentials. Never put secrets in browser configuration.
 - In `backend/`, assemble dependencies in `server.js` and read environment variables in `config/`. Keep authentication, request validation and HTTP errors in `http/`. Put queue rules and transaction boundaries in `services/`, SQL queries and transaction implementation in `repositories/`, and migration code under `database/`.

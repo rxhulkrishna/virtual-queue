@@ -7,7 +7,13 @@ export function loadConfig(env = process.env) {
     throw Error('Set PORT to an integer between 0 and 65535')
   }
 
+  const returnSeconds = Number(env.RETURN_WINDOW_SECONDS ?? 180)
+  if (!Number.isSafeInteger(returnSeconds) || returnSeconds < 1 || returnSeconds > 86400) {
+    throw Error('Set RETURN_WINDOW_SECONDS to an integer between 1 and 86400')
+  }
+
   return {
+    returnSeconds,
     host: '127.0.0.1',
     port,
     staffKey,

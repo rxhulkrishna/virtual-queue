@@ -7,6 +7,8 @@ const assets = new Map(pages.map(path => [path, 'index.html']))
 for (const file of [
   'styles/main.css',
   'assets/ticket.svg',
+  'assets/fonts/atkinson-hyperlegible-next-latin.woff2',
+  'assets/fonts/ibm-plex-mono-medium-latin.woff2',
   'src/app.js',
   'src/api/api.js',
   'src/components/queueStats.js',
@@ -22,10 +24,11 @@ for (const file of [
 }
 
 const mimeTypes = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.svg': 'image/svg+xml'
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.woff2': 'font/woff2'
 }
 
 export async function serveAsset(path, response) {
@@ -35,6 +38,6 @@ export async function serveAsset(path, response) {
     return
   }
   const contents = await readFile(new URL('../../frontend/' + file, import.meta.url))
-  response.setHeader('Content-Type', mimeTypes[extname(file)] + '; charset=utf-8')
+  response.setHeader('Content-Type', mimeTypes[extname(file)])
   response.end(contents)
 }

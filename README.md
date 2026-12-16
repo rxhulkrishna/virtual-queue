@@ -1,6 +1,6 @@
 # Virtual Queue
 
-Virtual Queue puts self-service visitors and staff-assisted walk-ins in one first-in, first-out line. The working local milestone supports one counter, live ticket tracking, private recovery and staff calls across browser sessions.
+Virtual Queue puts self-service visitors and staff-assisted walk-ins in one first-in, first-out line. The working local milestone supports one counter, live ticket tracking, private recovery and a complete staff-assisted visit across browser sessions.
 
 ## Architecture
 
@@ -31,12 +31,13 @@ All routes accept JSON POST requests with `Content-Type: application/json`. Staf
 
 | Route | Body fields | Response |
 | --- | --- | --- |
-| `/api/queue` | Empty object | Waiting count and current number |
+| `/api/queue` | Empty object | Waiting count and active public number, or null |
 | `/api/join` | `key` | New or existing visitor ticket with ID, status, number ahead and current call |
-| `/api/ticket` | `key` | Matching visitor ticket without creating one |
-| `/api/staff/queue` | Empty object | Current number and ordered waiting IDs with entry source |
+| `/api/ticket` | `key` | Matching visitor ticket without creating one. Returns 404 for an unknown key or 410 for an expired receipt. |
+| `/api/staff/queue` | Empty object | Active visit details and ordered waiting IDs with entry source |
 | `/api/staff/walk-in` | `key` | Walk-in ID, reusable on retry with the same key |
-| `/api/staff/call` | `head` | Called ticket ID |
+| `/api/staff/call` | `head` | Called ticket ID. Returns 409 if a different ticket is active or the head changed. |
+| `/api/staff/visit` | `id`, `action` | Ticket ID for `arrive`, `recall`, `completed`, `missed` or `cancelled`. Invalid transitions return 409. |
 
 ### Technology recommendations
 
@@ -52,8 +53,6 @@ Keep the current stack for the single-counter demo. The following upgrades are r
 
 ## Planned release scope
 
-**Recommended next milestone** — Finish a single visit. Today A001 can still direct a visitor to the counter after A002 is called. Add arrival, completion and missed-turn outcomes, then require staff to resolve the active ticket before calling another. Confirm the return window and recall policy with counter staff first.
-
 The [prioritized roadmap](docs/roadmap.md) pairs each proposal with UI changes, backend rules and acceptance checks. The following list describes the target release, including capabilities already in the local demo.
 
 - Visitor view with live position, a private tracking link, leave and one deferral.
@@ -62,7 +61,7 @@ The [prioritized roadmap](docs/roadmap.md) pairs each proposal with UI changes, 
 - Short-lived join and arrival QR codes, optional venue-configured location verification, and staff-assisted fallbacks.
 - A deployed HTTPS app and a tagged GitHub release with reproducible local setup and seed data.
 
-## Run the first milestone
+## Run the app
 
 Use Node.js 24.15 or later and a current Chromium browser. The server uses Node HTTP and built-in SQLite. Playwright is the only direct development dependency. This keeps the single-counter demo local without requiring hosted accounts, Next.js or Supabase.
 
@@ -80,14 +79,22 @@ Open [the visitor page](http://127.0.0.1:3000/) and [staff access](http://127.0.
 
 ### Database setup and migration
 
-On startup, `backend/database/migrate.js` applies `backend/database/migrations/001-tickets.sql` inside a write transaction and sets SQLite `user_version` to 1. This initializes a new `data/queue.sqlite` or upgrades the original unversioned milestone database in place. The server rejects newer schema versions. Before upgrading an existing file, stop the server and back up the file. The queue starts empty and needs no seed or separate migration command. Restarting reuses the file. To try a separate empty queue, start with `QUEUE_DB=data/demo.sqlite npm start` using a new filename. Keep the database private.
+Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 2 preserves ticket numbers, join keys and waiting order. Calls from the old schema become **Previous ticket closed** because that schema could not show whether service took place. Back up an existing SQLite file with the server stopped before upgrading. The default file is `data/queue.sqlite`. Set `QUEUE_DB=data/demo.sqlite` to use a separate file. The server rejects databases from a newer schema.
+
+### Counter and recovery policy
+
+- The counter handles one active visit at a time. Staff call the first waiting ticket, mark arrival, then complete or cancel it before calling another.
+- `RETURN_WINDOW_SECONDS` defaults to 180. Staff can recall once to restart the window, or mark a turn missed after the deadline. Staff can still record a late arrival while the ticket is active. Verify these local defaults with counter staff before a pilot.
+- Reopening a ticket reads the existing visit. A new join uses a separate action, and a failed join response retains its retry key. A resolved ticket link shows its outcome for 24 hours, then returns 410. The database retains the row and its hashed key so retries cannot create a replacement ticket.
+
 
 ### Verify the workflow
 
 1. On an empty queue, select **Join queue** and copy A001’s private link. Close the visitor window.
 2. On the dashboard, add a walk-in. Give the person A002 verbally or on paper and announce their number when called. No phone, camera or location is required.
 3. Open the full copied link in a fresh browser session. A001 should still be next with zero ahead. Staff should see two waiting.
-4. Call next. A001 should show the call automatically and A002 should be next on the dashboard. Reload the private link and confirm the same number and called status. Call A002 and check that the waiting list empties.
+4. Call A001. Reload the private link and confirm the same number and called status. Call next stays disabled. Mark A001 arrived, then complete it. A001 shows a completion receipt and staff can call A002.
+5. Call A002 and confirm the cancellation prompt, or wait for the return window and mark it missed. The active ticket clears.
 
 ```bash
 npm test
@@ -99,7 +106,7 @@ Tests start temporary loopback servers with generated credentials and isolated S
 
 ### Boundaries
 
-- Screens poll every 1.5 seconds. A call records that a ticket was called. Only the latest call is shown publicly. There is no completion, expiry or daily reset yet.
+- Screens poll every 1.5 seconds. The public view shows the active public ticket number and waiting count. The queue has no automatic daily reset.
 - A random private link is a bearer credential. Keep the entire fragment after `#`. The browser remembers a ticket in local storage and the database stores a hash of the key. Use a personal browser. Clearing storage or using another device without the link can create a second ticket. There is no identity-based recovery.
 - This is a local prototype with one shared staff key and one venue. It has no public deployment, abuse controls, individual staff accounts, or on-site QR enforcement. Use only synthetic data. The remaining release scope above is future work.
 

@@ -1,12 +1,10 @@
 # Virtual Queue feature roadmap
 
-The local milestone already supports one first-in, first-out queue, private ticket recovery, staff-assisted walk-ins and repeat-safe calls. Screens poll every 1.5 seconds. The current tests cover separate browser sessions, competing calls, duplicate requests, restart recovery and a failed refresh after a saved walk-in.
+The local app serves one first-in, first-out queue with private ticket recovery, staff-assisted walk-ins and a single active visit. The remaining roadmap is based on the [release scope](../README.md#planned-release-scope) and code review. Venue procedures still need a pilot.
 
-The priorities below are proposals based on the [release scope](../README.md#planned-release-scope) and code review. They have not been tested at a venue.
+## P0 · Finish one counter visit
 
-## P0 · Finish one counter visit first
-
-**Why first?** Today a ticket remains called indefinitely. Staff can call A002 while A001 still tells its holder to go to the counter. The database cannot show whether A001 arrived, missed the call or finished service.
+Implemented locally. Arrival, completion and missed-turn outcomes keep past tickets from directing people back to the counter.
 
 | Workflow | UI changes | Backend changes | Acceptance check |
 | --- | --- | --- | --- |
@@ -14,7 +12,7 @@ The priorities below are proposals based on the [release scope](../README.md#pla
 | Handle missed turns | Show the return deadline, **Recall**, **Mark missed** and a confirmed staff cancellation. Explain the outcome on the private ticket. | Use a database deadline and enforce valid transitions. Record distinct missed and cancelled outcomes. | Race arrival against marking missed. Exactly one outcome wins, even after restart. A recall keeps the same ticket. |
 | Recover without rejoining | Separate **Reopen my ticket** from **Join again**. Show invalid or expired links once, with a staff help option. Show when live information was last updated during outages. | Use read-only recovery for known tickets. Keep the original join key for uncertain submissions. Return distinct permanent and retryable errors. | Reopening an expired link creates no ticket. Dropping the join response and retrying produces one ticket. |
 
-Before implementing, confirm the return window, recall policy and missed-turn procedure with counter staff. The proposed single active call changes the existing browser test. Update it to resolve A001 before calling A002 and retain the separate-session recovery check.
+For local testing, the return window defaults to three minutes. One recall starts a fresh window. Staff decide whether to record a late arrival or mark the turn missed once the window ends. Confirm those settings and procedures with counter staff before a pilot.
 
 ## P1 · Prepare a supervised pilot
 

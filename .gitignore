@@ -1,3 +1,6 @@
 node_modules/
 data/
 .env*
+
+# Project-local development skills
+/.agents/skills/

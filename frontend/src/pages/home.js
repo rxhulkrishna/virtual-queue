@@ -7,11 +7,32 @@ export function mountHome() {
   const renderStats = mountQueueStats('homeStats', 'count', 'current')
   poll(api.summary, renderStats)
 
-  if (localStorage.ticket) show('join', 'Reopen my ticket →')
+  function renderAction() {
+    show('join', localStorage.ticket ? 'Reopen my ticket' :
+      localStorage.pendingTicket ? 'Retry joining' : 'Join queue')
+  }
+  renderAction()
+  window.addEventListener('storage', renderAction)
+  window.addEventListener('pageshow', renderAction)
   $('join').onclick = () => run($('join'), async () => {
-    const key = await navigator.locks.request('join', () => localStorage.ticket ||= token())
-    const data = await api.join(key)
-    if (data.status === 'called') localStorage.removeItem('ticket')
-    location.assign('/ticket#' + key)
+    await navigator.locks.request('join', async () => {
+      if (!localStorage.ticket) {
+        const key = localStorage.pendingTicket ||= token()
+        try {
+          await api.join(key)
+          localStorage.ticket = key
+          localStorage.removeItem('pendingTicket')
+        } catch (error) {
+          if (error.status === 410) {
+            localStorage.ticket = key
+            localStorage.removeItem('pendingTicket')
+          } else {
+            renderAction()
+            throw error
+          }
+        }
+      }
+      location.assign('/ticket#' + localStorage.ticket)
+    })
   })
 }

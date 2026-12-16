@@ -1,19 +1,37 @@
 import { label } from '../shared/tickets.js'
 
-function ticketRow(item) {
+const renderedQueues = new WeakMap()
+
+function text(content, className) {
+  const element = document.createElement('span')
+  element.className = className
+  element.textContent = content
+  return element
+}
+
+function ticketRow(ticket, index) {
   const row = document.createElement('li')
-  row.className = 'row'
-  const number = document.createElement('b')
-  number.textContent = label(item.id)
-  row.append(number, item.source === 'visitor' ? 'Visitor' : 'Walk-in')
+  row.className = index === 0 ? 'row queue-next' : 'row'
+  row.append(
+    text(label(ticket.id), 'queue-number'),
+    text(ticket.source === 'visitor' ? 'Visitor' : 'Walk-in', 'queue-source')
+  )
+  if (index === 0) row.append(text('Next', 'queue-position'))
   return row
 }
 
 export function renderWaitingList(list, tickets) {
-  list.replaceChildren(...tickets.map(ticketRow))
-  if (tickets.length === 0) {
+  const queue = JSON.stringify(tickets.map(({ id, source }) => [id, source]))
+  if (renderedQueues.get(list) === queue) return
+
+  if (tickets.length > 0) {
+    list.replaceChildren(...tickets.map(ticketRow))
+  } else {
     const empty = document.createElement('li')
+    empty.className = 'queue-empty'
     empty.textContent = 'No one is waiting.'
-    list.append(empty)
+    list.replaceChildren(empty)
   }
+
+  renderedQueues.set(list, queue)
 }

@@ -32,17 +32,30 @@ export function openRepository(file) {
   }
 
   const waiting = "SELECT id, source FROM tickets WHERE status='waiting' ORDER BY id"
+  const visitFields = 'id, source, status, calledAt, returnBy, recalledAt, arrivedAt, resolvedAt'
   return {
     read, write,
+    now: () => get('SELECT unixepoch() AS now').now,
     close: () => db.close(),
-    current: () => get("SELECT max(id) AS id FROM tickets WHERE status='called'").id,
+    active: () => get("SELECT " + visitFields + " FROM tickets WHERE status IN ('called','arrived')"),
     count: () => get("SELECT count(*) AS n FROM tickets WHERE status='waiting'").n,
     ahead: id => get("SELECT count(*) AS n FROM tickets WHERE status='waiting' AND id<?", id).n,
     waiting: () => db.prepare(waiting).all(),
     first: () => get(waiting + ' LIMIT 1')?.id,
-    status: id => get('SELECT status FROM tickets WHERE id=?', id)?.status,
-    markCalled: id => db.prepare("UPDATE tickets SET status='called' WHERE id=?").run(id),
-    find: (hash, source) => get('SELECT id,status FROM tickets WHERE request_hash=? AND source=?', hash, source),
+    visit: id => get('SELECT ' + visitFields + ' FROM tickets WHERE id=?', id),
+    markCalled(id, now, deadline) {
+      db.prepare("UPDATE tickets SET status='called', calledAt=?, returnBy=? WHERE id=?").run(now, deadline, id)
+    },
+    recall(id, now, deadline) {
+      db.prepare('UPDATE tickets SET recalledAt=?, returnBy=? WHERE id=?').run(now, deadline, id)
+    },
+    arrive(id, now) {
+      db.prepare("UPDATE tickets SET status='arrived', arrivedAt=? WHERE id=?").run(now, id)
+    },
+    resolve(id, status, now) {
+      db.prepare('UPDATE tickets SET status=?, resolvedAt=? WHERE id=?').run(status, now, id)
+    },
+    find: (hash, source) => get('SELECT ' + visitFields + ' FROM tickets WHERE request_hash=? AND source=?', hash, source),
     insert(hash, source) {
       db.prepare('INSERT INTO tickets(request_hash,source) VALUES (?,?) ON CONFLICT(request_hash) DO NOTHING')
         .run(hash, source)

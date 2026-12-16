@@ -11,7 +11,7 @@ async function post(path, body, staffKey) {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   })
   const data = await response.json()
-  if (!response.ok) throw Error(data.error)
+  if (!response.ok) throw Object.assign(Error(data.error), { status: response.status })
   return data
 }
 
@@ -21,5 +21,6 @@ export const api = {
   ticket: key => post('ticket', { key }),
   dashboard: staffKey => post('staff/queue', {}, staffKey),
   walkIn: (staffKey, key) => post('staff/walk-in', { key }, staffKey),
-  call: (staffKey, head) => post('staff/call', { head }, staffKey)
+  call: (staffKey, head) => post('staff/call', { head }, staffKey),
+  visit: (staffKey, id, action) => post('staff/visit', { id, action }, staffKey)
 }

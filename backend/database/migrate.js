@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 // Append migrations in version order. The repository holds a write transaction
 // across version detection, schema updates and the final version change.
-const migrations = ['001-tickets.sql']
+const migrations = ['001-tickets.sql', '002-ticket-lifecycle.sql']
 
 export function migrate(db) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get()

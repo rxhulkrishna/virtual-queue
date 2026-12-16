@@ -9,6 +9,14 @@ const pages = {
   '/staff': ['staff', mountStaff]
 }
 
+document.querySelector('.skip-link').addEventListener('click', event => {
+  event.preventDefault()
+  $('main').focus()
+  $('main').scrollIntoView({block:'start'})
+})
+
 const [section, mount] = pages[location.pathname]
-$(section).hidden = false
+const page = $(section)
+page.hidden = false
+page.querySelector('[data-messages]').append($('messages'))
 mount()

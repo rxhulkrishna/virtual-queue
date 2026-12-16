@@ -3,76 +3,131 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#F7F5EE">
   <title>Virtual Queue</title>
   <link rel="stylesheet" href="/styles/main.css">
   <script type="module" src="/src/app.js"></script>
 </head>
 <body>
-  <header>
-    <nav>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="frame site-nav" aria-label="Main">
       <a href="/" class="brand">
         <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-          <rect width="36" height="36" rx="11" fill="#006957"/>
-          <path d="M7 10h22v5a3 3 0 0 0 0 6v5H7v-5a3 3 0 0 0 0-6Z" fill="#aff6d5"/>
-          <path d="m13 18 3 3 6-6" stroke="#005447" stroke-width="2.4" fill="none"/>
+          <rect width="36" height="36" rx="9" fill="#005A49"/>
+          <path d="M7 10h22v5a3 3 0 0 0 0 6v5H7v-5a3 3 0 0 0 0-6Z" fill="#E4F0E8"/>
+          <path d="m13 18 3 3 6-6" stroke="#005A49" stroke-width="2.4" fill="none"/>
         </svg>
-        Virtual Queue
+        <span>Virtual Queue</span>
       </a>
-      <a id="switch" href="/staff">Staff access ↗</a>
+      <div class="nav-actions">
+        <a id="switch" class="nav-link" href="/staff">Staff access</a>
+        <button class="button button-text" id="out" hidden>Sign out</button>
+      </div>
     </nav>
   </header>
 
   <template id="queueStats">
-    <div>Waiting<span data-count>—</span></div>
-    <div>Now calling<span data-current>—</span></div>
+    <div class="metric metric-waiting">
+      <dt>Waiting</dt>
+      <dd class="queue-number" data-count>—</dd>
+    </div>
+    <div class="metric metric-serving">
+      <dt>Now serving</dt>
+      <dd class="queue-number" data-current>—</dd>
+    </div>
   </template>
 
-  <main>
-    <section id="home" hidden>
-      <div class="art"><img src="/assets/ticket.svg" alt=""></div>
-      <div class="pad">
-        <small>Main counter</small>
-        <h1>Join the queue</h1>
-        <p>Take a ticket and follow your place in line from anywhere nearby.</p>
-        <div id="homeStats" class="stats"></div>
-        <button id="join">Join queue <b>→</b></button>
+  <main id="main" class="frame main" tabindex="-1">
+    <section id="home" class="visitor-home" aria-labelledby="homeTitle" hidden>
+      <div class="join-intro">
+        <h1 id="homeTitle">Join the queue</h1>
+        <p class="lead">Take a ticket for the main counter and follow your place in line.</p>
+        <button id="join" class="button button-primary">Join queue</button>
+        <p class="assist">Need help joining? Ask staff for a walk-in ticket.</p>
+        <div data-messages></div>
       </div>
+      <section class="join-board ticket-panel" aria-labelledby="boardTitle">
+        <h2 id="boardTitle">Main counter</h2>
+        <dl id="homeStats" class="metrics metrics-board"></dl>
+      </section>
     </section>
 
-    <section id="private" class="pad" hidden>
-      <small>Main counter · Private ticket</small>
-      <div class="stub" aria-live="polite">
-        <strong id="number">—</strong>
-        <h1 id="status">Checking ticket…</h1>
+    <section id="private" class="ticket-page" aria-labelledby="ticketTitle" hidden>
+      <header class="page-heading">
+        <h1 id="ticketTitle">Your ticket</h1>
+        <p>Main counter</p>
+      </header>
+      <div id="ticketPanel" class="ticket-panel private-ticket" aria-live="polite" aria-atomic="true">
+        <strong id="number" class="queue-number ticket-number">—</strong>
+        <h2 id="status">Checking ticket…</h2>
         <p id="position"></p>
       </div>
-      <p id="serving"></p>
-      <button id="copy" disabled>Copy private link</button>
-      <p class="note">Keep this link private. Anyone with it can view your ticket.</p>
+      <div class="ticket-footer">
+        <p id="serving" class="serving-note"></p>
+        <button class="button button-primary" id="joinAgain" hidden>Join again</button>
+        <button class="button button-secondary" id="copy" disabled aria-describedby="privateLinkNote">Copy private link</button>
+      </div>
+      <p class="assist" id="privateLinkNote">Keep this link private. Anyone with it can view your ticket.</p>
+      <div data-messages></div>
     </section>
 
-    <section id="staff" class="pad" hidden>
-      <small>Main counter</small>
-      <h1>Staff dashboard</h1>
-      <form id="login">
+    <section id="staff" aria-labelledby="staffTitle" hidden>
+      <header class="page-heading">
+        <h1 id="staffTitle" tabindex="-1">Staff dashboard</h1>
+        <p>Main counter</p>
+      </header>
+
+      <form class="sign-in" id="login">
         <label for="key">Staff key</label>
         <input id="key" type="password" required autocomplete="current-password">
-        <button>Sign in</button>
+        <button class="button button-primary">Sign in</button>
       </form>
-      <div id="desk" hidden>
-        <div id="staffStats" class="stats"></div>
-        <button id="call" disabled>Call next</button>
-        <button class="secondary" id="add">+ Add walk-in</button>
-        <p id="receipt" role="status"></p>
-        <h2 id="lineHeading">Waiting list</h2>
-        <ol id="line" aria-labelledby="lineHeading"></ol>
-        <button class="link" id="out">Sign out</button>
+      <div data-messages></div>
+      <p id="receipt" class="message message-receipt" role="status"></p>
+
+      <div id="desk" class="staff-workspace" hidden>
+        <section class="counter-column" aria-labelledby="counterTitle">
+          <h2 id="counterTitle">At the counter</h2>
+          <div id="activeVisit" class="ticket-panel active-ticket" hidden>
+            <h3 id="activeTitle" class="sr-only">Active ticket</h3>
+            <strong id="activeNumber" class="queue-number ticket-number" aria-hidden="true">—</strong>
+            <p id="activeStatus"></p>
+            <div class="visit-actions">
+              <div class="primary-visit-action">
+                <button class="button button-inverse" id="arrive">Mark arrived</button>
+                <button class="button button-inverse" id="complete" hidden>Complete</button>
+              </div>
+              <div class="secondary-visit-actions">
+                <button class="button button-ticket" id="recall">Recall</button>
+                <button class="button button-ticket" id="missed" aria-describedby="activeStatus" disabled>Mark missed</button>
+              </div>
+              <button class="button button-ticket-danger" id="cancel">Cancel ticket</button>
+            </div>
+          </div>
+          <div id="emptyCounter" class="counter-empty">
+            <p>No active ticket</p>
+            <span id="counterInstruction">Add a walk-in or wait for a visitor to join.</span>
+          </div>
+        </section>
+
+        <section class="queue-column" aria-labelledby="lineHeading">
+          <div class="queue-heading">
+            <h2 id="lineHeading">Waiting list</h2>
+            <button class="button button-secondary" id="add">Add walk-in</button>
+          </div>
+          <dl id="staffStats" class="metrics metrics-inline"></dl>
+          <button class="button button-primary call-button" id="call" aria-describedby="callHint" disabled>Call next</button>
+          <p class="call-hint" id="callHint"></p>
+          <ol id="line" class="waiting-list" role="list" aria-labelledby="lineHeading"></ol>
+        </section>
       </div>
     </section>
 
-    <p role="alert" id="error"></p>
-    <p role="status" id="connection"></p>
-    <footer id="help">Need help joining? Ask staff for a walk-in ticket.</footer>
+    <div id="messages" class="messages">
+      <p id="error" class="message message-error" role="alert"></p>
+      <p id="connection" class="message message-connection" role="status"></p>
+    </div>
   </main>
 </body>
 </html>

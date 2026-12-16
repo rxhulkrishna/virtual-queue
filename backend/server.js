@@ -27,9 +27,9 @@ async function parseBody(req) {
   return body
 }
 
-const { host, port, databaseFile, staffKey } = loadConfig()
+const { host, port, databaseFile, staffKey, returnSeconds } = loadConfig()
 const repository = openRepository(databaseFile)
-const route = createRouter(createQueue(repository), staffKey)
+const route = createRouter(createQueue(repository, returnSeconds), staffKey)
 
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')

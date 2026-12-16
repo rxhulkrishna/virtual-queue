@@ -5,6 +5,20 @@ export const show = (id, value) => {
   if ($(id).textContent !== String(value)) $(id).textContent = value
 }
 
+export function setTicketState(panel, state) {
+  if (panel.dataset.state === state) return
+  const previous = panel.dataset.state
+  panel.dataset.state = state
+  if (!previous || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+  const number = panel.querySelector('.ticket-number')
+  number.getAnimations().forEach(animation => animation.cancel())
+  number.animate([
+    { opacity: 0.72, transform: 'translateY(3px)' },
+    { opacity: 1, transform: 'translateY(0)' }
+  ], { duration: 180, easing: 'ease-out' })
+}
+
 let busy = false
 let version = 0
 export async function run(button, task) {
@@ -14,7 +28,7 @@ export async function run(button, task) {
   button.disabled = true
   show('error', '')
   try { await task() }
-  catch (err) { show('error', err.message + ' Please retry.') }
+  catch (err) { show('error', err.status === 409 ? err.message : err.message + ' Please retry.') }
   finally {
     busy = false
     button.disabled = false
@@ -35,10 +49,9 @@ export function poll(load, render, onError) {
       show('connection', '')
     } catch (err) {
       if (start !== version) return
-      show('connection', err.message + ' Retrying…')
-      onError?.()
+      if (!onError?.(err, () => clearInterval(timer))) show('connection', err.message + ' Retrying…')
     } finally { polling = false }
   }
+  const timer = setInterval(refresh, POLL_INTERVAL_MS)
   refresh()
-  setInterval(refresh, POLL_INTERVAL_MS)
 }
