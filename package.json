@@ -1,0 +1,16 @@
+{
+  "name": "virtual-queue",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "start": "node backend/server.js",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}
