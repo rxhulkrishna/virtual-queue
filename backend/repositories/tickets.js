@@ -2,12 +2,15 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { migrate } from '../database/migrate.js'
+import { pilotQueries } from './pilot.js'
 
 export function openRepository(file) {
   mkdirSync(dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
-  db.exec('PRAGMA busy_timeout=5000')
+  db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON')
   const get = (sql, ...args) => db.prepare(sql).get(...args)
+  const run = (sql, ...args) => db.prepare(sql).run(...args)
+  const all = (sql, ...args) => db.prepare(sql).all(...args)
 
   // SQLite transactions must finish synchronously on this connection.
   function transaction(mode, operation) {
@@ -31,34 +34,41 @@ export function openRepository(file) {
     throw error
   }
 
-  const waiting = "SELECT id, source FROM tickets WHERE status='waiting' ORDER BY id"
-  const visitFields = 'id, source, status, calledAt, returnBy, recalledAt, arrivedAt, resolvedAt'
+  const waiting = "SELECT id,number,source FROM tickets WHERE queueId=? AND status='waiting' ORDER BY position,id"
+  const nextPosition = queue => get('SELECT coalesce(max(position),0)+1 AS next FROM tickets WHERE queueId=?', queue).next
   return {
+    ...pilotQueries(db),
     read, write,
     now: () => get('SELECT unixepoch() AS now').now,
     close: () => db.close(),
-    active: () => get("SELECT " + visitFields + " FROM tickets WHERE status IN ('called','arrived')"),
-    count: () => get("SELECT count(*) AS n FROM tickets WHERE status='waiting'").n,
-    ahead: id => get("SELECT count(*) AS n FROM tickets WHERE status='waiting' AND id<?", id).n,
-    waiting: () => db.prepare(waiting).all(),
-    first: () => get(waiting + ' LIMIT 1')?.id,
-    visit: id => get('SELECT ' + visitFields + ' FROM tickets WHERE id=?', id),
-    markCalled(id, now, deadline) {
-      db.prepare("UPDATE tickets SET status='called', calledAt=?, returnBy=? WHERE id=?").run(now, deadline, id)
+    active: (queue, counter) => get("SELECT * FROM tickets WHERE queueId=? AND counterId=? AND status IN ('called','arrived')", queue, counter),
+    calls: queue => all(`SELECT t.number AS id,c.slug AS counter,c.label FROM tickets t JOIN counters c ON c.id=t.counterId
+                         WHERE t.queueId=? AND t.status IN ('called','arrived') ORDER BY c.id`, queue),
+    count: queue => get("SELECT count(*) AS n FROM tickets WHERE queueId=? AND status='waiting'", queue).n,
+    ahead: (queue, position) => get("SELECT count(*) AS n FROM tickets WHERE queueId=? AND status='waiting' AND position<?", queue, position).n,
+    waiting: queue => all(waiting, queue),
+    first: queue => get(waiting + ' LIMIT 1', queue)?.id,
+    visit: id => get('SELECT * FROM tickets WHERE id=?', id),
+    find: hash => get('SELECT * FROM tickets WHERE request_hash=?', hash),
+    markCalled: (id, counter, now, deadline) =>
+      run("UPDATE tickets SET status='called',counterId=?,calledAt=?,returnBy=? WHERE id=?", counter, now, deadline, id),
+    recall: (id, now, deadline) => run('UPDATE tickets SET recalledAt=?,returnBy=? WHERE id=?', now, deadline, id),
+    arrive: (id, now) => run("UPDATE tickets SET status='arrived',arrivedAt=? WHERE id=?", now, id),
+    resolve: (id, status, now) => run('UPDATE tickets SET status=?,resolvedAt=? WHERE id=?', status, now, id),
+    defer: (id, queue, now) => run('UPDATE tickets SET position=?,deferredAt=? WHERE id=?', nextPosition(queue), now, id),
+    insert(hash, source, queue) {
+      const { number } = get('SELECT coalesce(max(number),0)+1 AS number FROM tickets WHERE queueId=?', queue)
+      run('INSERT INTO tickets(request_hash,source,queueId,position,number,shareable) VALUES (?,?,?,?,?,1)',
+        hash, source, queue, nextPosition(queue), number)
     },
-    recall(id, now, deadline) {
-      db.prepare('UPDATE tickets SET recalledAt=?, returnBy=? WHERE id=?').run(now, deadline, id)
-    },
-    arrive(id, now) {
-      db.prepare("UPDATE tickets SET status='arrived', arrivedAt=? WHERE id=?").run(now, id)
-    },
-    resolve(id, status, now) {
-      db.prepare('UPDATE tickets SET status=?, resolvedAt=? WHERE id=?').run(status, now, id)
-    },
-    find: (hash, source) => get('SELECT ' + visitFields + ' FROM tickets WHERE request_hash=? AND source=?', hash, source),
-    insert(hash, source) {
-      db.prepare('INSERT INTO tickets(request_hash,source) VALUES (?,?) ON CONFLICT(request_hash) DO NOTHING')
-        .run(hash, source)
-    }
+    callRequest: hash => get('SELECT queueId,counterId,ticketId FROM call_requests WHERE keyHash=?', hash),
+    recordCall: (hash, queue, counter, id) => run('INSERT INTO call_requests VALUES (?,?,?,?)', hash, queue, counter, id),
+    arrivalByTicket: id => get('SELECT code,expiresAt,usedAt FROM arrival_codes WHERE ticketId=?', id),
+    hasArrivalCode: code => Boolean(get('SELECT 1 FROM arrival_codes WHERE code=?', code)),
+    arrivalByCode: (counter, code) => get('SELECT * FROM arrival_codes WHERE counterId=? AND code=?', counter, code),
+    issueArrival: (id, counter, code, expires) => run(`INSERT INTO arrival_codes VALUES (?,?,?,?,NULL)
+      ON CONFLICT(ticketId) DO UPDATE SET code=excluded.code,expiresAt=excluded.expiresAt,usedAt=NULL`, id, counter, code, expires),
+    consumeArrival: (id, now) => run('UPDATE arrival_codes SET usedAt=? WHERE ticketId=? AND usedAt IS NULL', now, id),
+    purgeArrival: now => run('DELETE FROM arrival_codes WHERE expiresAt<=?', now)
   }
 }

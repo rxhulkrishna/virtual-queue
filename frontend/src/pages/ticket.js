@@ -1,38 +1,59 @@
 import { api } from '../api/api.js'
 import { $, show, run, poll, setTicketState } from '../shared/ui.js'
 import { formatTime, label } from '../shared/tickets.js'
+import { displayUrl, queueUrl, selectedQueue, ticketStorage } from '../shared/queueContext.js'
+import { createQrView } from '../components/arrivals.js'
 
 const outcomes = {
   completed: ['Visit complete', 'Thank you for visiting.'],
   missed: ['Turn missed', 'Ask staff for help or join the queue again.'],
   cancelled: ['Ticket cancelled', 'Ask staff if you need help.'],
-  closed: ['Previous ticket closed', 'Ask staff for help or join the queue again.']
+  closed: ['Previous ticket closed', 'Ask staff for help or join the queue again.'],
+  left: ['You left the queue', 'Join again if you still need help.']
 }
 
 export function mountTicket() {
   const key = location.hash.slice(1)
+  let queue = selectedQueue()
   let lastChecked
+  let ticket
+  const updateQr = createQrView($('arrivalQr'), () => show('arrivalQrError', 'Use the code above if the QR is unavailable.'))
 
-  $('joinAgain').onclick = () => run($('joinAgain'), () => navigator.locks.request('join', () => {
-    if (localStorage.ticket === key) localStorage.removeItem('ticket')
-    location.assign('/')
-  }))
+  $('joinAgain').onclick = () => run($('joinAgain'), () => {
+    const storage = ticketStorage(queue)
+    return navigator.locks.request(storage.lock, () => {
+      if (localStorage.getItem(storage.saved) === key) localStorage.removeItem(storage.saved)
+      location.assign(queueUrl('/', queue))
+    })
+  })
 
-  poll(() => api.ticket(key), data => {
+  function render(data) {
     lastChecked = new Date()
-    if (!outcomes[data.status] && !localStorage.ticket && !localStorage.pendingTicket) localStorage.ticket = key
+    ticket = data
+    if (data.queue && data.queue !== queue) {
+      queue = data.queue
+      $('switch').href = queueUrl('/staff', queue)
+      $('publicDisplay').href = displayUrl(queue)
+      document.querySelector('.brand').href = queueUrl('/', queue)
+    }
+    const storage = ticketStorage(queue)
+    if (!outcomes[data.status] && !localStorage.getItem(storage.saved) && !localStorage.getItem(storage.pending)) {
+      localStorage.setItem(storage.saved, key)
+    }
+    show('ticketQueueName', data.label || 'Main counter')
     let title, detail
     if (data.status === 'waiting') {
       title = data.ahead ? 'You’re in line' : 'You’re next'
       detail = data.ahead + ' ahead of you'
     } else if (data.status === 'called') {
       title = 'You’ve been called'
+      const destination = data.counterLabel || 'the main counter'
       detail = data.returnElapsed
-        ? 'Your return window ended. Check with staff at the counter.'
-        : 'Please go to the main counter by ' + formatTime(data.returnBy) + '.'
+        ? 'Your return window ended. Check with staff at ' + destination + '.'
+        : 'Please go to ' + destination + ' by ' + formatTime(data.returnBy) + '.'
     } else if (data.status === 'arrived') {
       title = 'Arrival recorded'
-      detail = 'Staff will help you at the counter.'
+      detail = data.counterLabel ? 'Staff will help you at ' + data.counterLabel + '.' : 'Staff will help you at the counter.'
     } else {
       const [outcomeTitle, outcomeDetail] = outcomes[data.status]
       title = outcomeTitle
@@ -40,7 +61,7 @@ export function mountTicket() {
       if (data.status === 'completed') detail += ' Completed at ' + formatTime(data.resolvedAt) + '.'
     }
 
-    show('number', label(data.id))
+    show('number', label(data.number ?? data.id))
     setTicketState($('ticketPanel'), data.returnElapsed ? 'overdue' : data.status)
     show('status', title)
     show('position', detail)
@@ -49,9 +70,25 @@ export function mountTicket() {
     $('copy').hidden = false
     $('privateLinkNote').hidden = false
     $('joinAgain').hidden = !outcomes[data.status]
-  }, (error, stop) => {
+    $('manageTicket').hidden = !data.canLeave && !data.canDefer
+    $('deferTicket').hidden = !data.canDefer
+    $('leaveTicket').hidden = !data.canLeave
+    $('ticketNotice').hidden = data.status !== 'waiting' || !data.paused
+    show('ticketNotice', data.message ? 'Calling is paused. ' + data.message : 'Calling is paused. Your place is saved.')
+    show('deferHint', data.canDefer && Number.isInteger(data.deferAhead)
+      ? 'Defer once to move to the back. About ' + data.deferAhead + ' ahead of you.'
+      : data.canDefer ? 'Defer once to move to the back of the queue.' : '')
+    const arrivalCode = data.status === 'called' && !data.returnElapsed ? data.arrivalCode : ''
+    if ($('arrivalCode').textContent !== (arrivalCode || '')) show('arrivalQrError', '')
+    $('ticketArrival').hidden = !arrivalCode
+    show('arrivalCode', arrivalCode || '')
+    updateQr(arrivalCode, 'Arrival QR for your called ticket')
+  }
+
+  function onLoadError(error, stop) {
     if ([400, 404, 410].includes(error.status)) {
       stop()
+      ticket = null
       show('number', '')
       setTicketState($('ticketPanel'), 'unavailable')
       show('status', error.status === 410 ? 'Ticket link expired' : 'Ticket link unavailable')
@@ -61,13 +98,34 @@ export function mountTicket() {
       $('copy').hidden = true
       $('privateLinkNote').hidden = true
       $('joinAgain').hidden = false
+      $('manageTicket').hidden = true
+      $('ticketArrival').hidden = true
+      $('ticketNotice').hidden = true
+      updateQr('', '')
     } else {
       show('connection', lastChecked
         ? 'Live updates paused. Last checked at ' + lastChecked.toLocaleTimeString() + '. Retrying…'
         : 'Unable to load ticket. Retrying…')
     }
     return true
-  })
+  }
+
+  poll(() => api.ticket(key), render, onLoadError)
+
+  for (const [id, action, confirmation] of [
+    ['deferTicket', 'defer', 'Move to the back of the queue? You can defer only once.'],
+    ['leaveTicket', 'leave', 'Leave the queue and give up your place?']
+  ]) {
+    $(id).onclick = async () => {
+      if (!ticket || !window.confirm(confirmation)) return
+      const moveFocus = document.activeElement === $(id)
+      await run($(id), async () => render(await api.ticketAction(key, action)))
+      if (moveFocus && document.activeElement === document.body) {
+        const next = [$(id), $('leaveTicket'), $('joinAgain')].find(button => !button.closest('[hidden]') && !button.disabled)
+        next?.focus()
+      }
+    }
+  }
 
   window.onhashchange = () => location.reload()
   $('copy').onclick = () => run($('copy'), async () => {

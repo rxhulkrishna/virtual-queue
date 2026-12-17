@@ -1,6 +1,6 @@
 # Virtual Queue
 
-Virtual Queue puts self-service visitors and staff-assisted walk-ins in one first-in, first-out line. The working local milestone supports one counter, live ticket tracking, private recovery and a complete staff-assisted visit across browser sessions.
+Virtual Queue puts self-service visitors and staff-assisted walk-ins in one first-in, first-out line. The local pilot supports a shared queue across two counters, private visitor and walk-in tracking, QR entry and arrival, and staff access scoped to configured queues.
 
 ## Architecture
 
@@ -23,32 +23,33 @@ The frontend and backend live in one repository. One Node process serves both on
 | `test/` | Test HTTP access, migrations, concurrent requests and complete browser workflows with temporary databases. |
 | `docs/` | Keep the feature roadmap and contest evidence. |
 
-For example, **Call next** sends the ticket number currently at the head of the staff list. The route verifies staff access. The queue service checks that number against the database inside a write transaction. A repeat call for the same number returns the original ID and leaves the next visitor waiting.
+**Call next** reserves an available counter and assigns the earliest waiting ticket in one database transaction. The request key makes retries return the original assignment. Ticket numbers restart per queue and staff actions use internal IDs.
 
 ### API contract
 
-All routes accept JSON POST requests with `Content-Type: application/json`. Staff routes also require `Authorization: Bearer <staff key>`. A ticket key is 32 random bytes encoded as 64 lowercase hexadecimal characters. Send it only in the request body. IDs are integers rendered as A001, A002 and so on.
+Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to `main`. Staff counter actions accept a `counter` slug and default to `counter-1`. Staff routes other than login require a bearer session token or the local demo key. Ticket keys are 32 random bytes encoded as 64 lowercase hexadecimal characters. Keep ticket keys, arrival codes and passwords in request bodies.
 
-| Route | Body fields | Response |
-| --- | --- | --- |
-| `/api/queue` | Empty object | Waiting count and active public number, or null |
-| `/api/join` | `key` | New or existing visitor ticket with ID, status, number ahead and current call |
-| `/api/ticket` | `key` | Matching visitor ticket without creating one. Returns 404 for an unknown key or 410 for an expired receipt. |
-| `/api/staff/queue` | Empty object | Active visit details and ordered waiting IDs with entry source |
-| `/api/staff/walk-in` | `key` | Walk-in ID, reusable on retry with the same key |
-| `/api/staff/call` | `head` | Called ticket ID. Returns 409 if a different ticket is active or the head changed. |
-| `/api/staff/visit` | `id`, `action` | Ticket ID for `arrive`, `recall`, `completed`, `missed` or `cancelled`. Invalid transitions return 409. |
+| Route | Purpose |
+| --- | --- |
+| `/api/display`, `/api/queue` | Public queue summary, pause state and public called numbers with destinations. The legacy summary exposes one current number. |
+| `/api/join`, `/api/ticket` | Join with a retry key and optional venue join code, or open an existing private ticket. |
+| `/api/ticket/action` | Leave while waiting, or defer once to the end of the queue. |
+| `/api/staff/login`, `/api/staff/logout`, `/api/staff/profile` | Start or end a staff session and list accessible queues. |
+| `/api/staff/queue`, `/api/staff/walk-in` | Load scoped staff controls and create a walk-in that can be shared privately. |
+| `/api/staff/call`, `/api/staff/visit`, `/api/staff/check-in` | Assign the next ticket, update a visit or verify an arrival code. |
+| `/api/staff/pause`, `/api/staff/join-code`, `/api/staff/metrics` | Manage interruptions and short-lived entry, and read totals for a time window. |
+| `/api/qr` | Generate the QR matrix for a link or code. The browser renders and scans locally. |
 
 ### Technology recommendations
 
-Keep the current stack for the single-counter demo. The following upgrades are recommendations for later milestones. None are required to run this checkout.
+The pilot uses the current stack on a single host. The following upgrades are recommendations for later milestones. None are required to run this checkout.
 
 | Layer | In use | Recommended next step and trigger |
 | --- | --- | --- |
 | Frontend | HTML, CSS, JavaScript modules | Adopt React with TypeScript and [Vite](https://vite.dev/guide/) when arrival, deferral and display screens need shared components. |
 | Backend | Node.js HTTP and JavaScript | Use TypeScript and [Fastify route schemas](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/) as the API grows. Keep the queue service independent of the web framework. |
 | Data | SQLite on local disk | Choose managed PostgreSQL before running multiple app hosts. Use [row locks](https://www.postgresql.org/docs/current/explicit-locking.html) on a venue queue inside transactions and test simultaneous calls again. |
-| Staff identity | One local staff key | Before a public pilot, add individual accounts with [Supabase Auth](https://supabase.com/docs/guides/auth). Verify identity and venue membership on the backend for every staff action. |
+| Staff identity | Configured individual accounts and expiring sessions, with a local demo key | Evaluate managed identity such as [Supabase Auth](https://supabase.com/docs/guides/auth) before a broader rollout. Preserve queue-scoped authorization. |
 | Verification | Node test runner and Playwright | Keep both suites and run them in CI on pull requests. Add cross-venue access tests before enabling another venue. |
 
 ## Planned release scope
@@ -63,7 +64,7 @@ The [prioritized roadmap](docs/roadmap.md) pairs each proposal with UI changes, 
 
 ## Run the app
 
-Use Node.js 24.15 or later and a current Chromium browser. The server uses Node HTTP and built-in SQLite. Playwright is the only direct development dependency. This keeps the single-counter demo local without requiring hosted accounts, Next.js or Supabase.
+Use Node.js 24.15 or later and a current Chromium browser. The server uses Node HTTP and built-in SQLite. The QR packages encode and scan locally. Playwright is used for automated browser checks.
 
 In Bash, from the repository root, enter a long random staff key from your password manager (at least 16 ASCII characters). Keep it for staff sign-in.
 
@@ -75,26 +76,54 @@ export STAFF_KEY
 npm start
 ```
 
-Open [the visitor page](http://127.0.0.1:3000/) and [staff access](http://127.0.0.1:3000/staff) in separate browser profiles or normal and private windows. Staff enter the same key. Reloading the dashboard signs staff out. Stop with Ctrl+C. Set `PORT` to change the loopback port.
+Open [the visitor page](http://127.0.0.1:3000/) and [staff access](http://127.0.0.1:3000/staff) in separate browser profiles or normal and private windows. Use the local key with an empty username for the demo. Open [the public display](http://127.0.0.1:3000/display) for the join QR and called numbers. Stop with Ctrl+C. Set `PORT` to change the loopback port.
+
+### Configure pilot accounts and locations
+
+Set `QUEUE_PILOT_CONFIG` to JSON with `queues` and `staff` arrays. Use the local demo key for a quick rehearsal or omit it when provisioning individual accounts. Queue IDs are unique across the installation. The `main` queue belongs to the original demo location so upgrading cannot reassign old tickets to a different company. Other queue IDs can use their own company and location.
+
+```bash
+read -rsp 'Pilot operator password: ' PILOT_OPERATOR_PASSWORD
+echo
+export PILOT_OPERATOR_PASSWORD
+QUEUE_PILOT_CONFIG="$(node --input-type=module <<'JS'
+const config = {
+  queues: [{
+    id: 'main', company: 'demo-company', location: 'demo-location',
+    locationLabel: 'Demo location', label: 'General service',
+    joinCodeRequired: false,
+    counters: [{id:'counter-1', label:'Counter 1'}, {id:'counter-2', label:'Counter 2'}]
+  }],
+  staff: [{username:'operator', password:process.env.PILOT_OPERATOR_PASSWORD, queues:['main']}]
+}
+console.log(JSON.stringify(config))
+JS
+)" npm start
+unset PILOT_OPERATOR_PASSWORD
+```
+
+Use a unique operator password of at least 16 characters. Supply configuration through the deployment's secret store and keep it out of Git. Set `joinCodeRequired` for a queue that uses staff-issued short-lived links. With that setting, staff share an entry QR from **Entry & handoff**.
 
 ### Database setup and migration
 
-Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 2 preserves ticket numbers, join keys and waiting order. Calls from the old schema become **Previous ticket closed** because that schema could not show whether service took place. Back up an existing SQLite file with the server stopped before upgrading. The default file is `data/queue.sqlite`. Set `QUEUE_DB=data/demo.sqlite` to use a separate file. The server rejects databases from a newer schema.
+Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 3 keeps existing ticket numbers, keys and order in `main`. An active visit from version 2 is assigned to Counter 1. Staff can mark its arrival manually or recall it to issue an arrival QR. Walk-ins created before the upgrade keep their staff-assisted path. Calls from the old schema become **Previous ticket closed** because that schema could not show whether service took place. Back up an existing SQLite file with the server stopped before upgrading. To rehearse recovery, copy that backup to a separate file and start with `QUEUE_DB` pointing at the copy and equivalent pilot configuration. Verify that waiting tickets, an active assignment and a completed ticket still open. The default file is `data/queue.sqlite`. Set `QUEUE_DB=data/demo.sqlite` to use a separate file. The server rejects databases from a newer schema.
 
 ### Counter and recovery policy
 
-- The counter handles one active visit at a time. Staff call the first waiting ticket, mark arrival, then complete or cancel it before calling another.
+- Each counter handles one active visit. Staff select a counter, call the next ticket and resolve the visit. Deferral moves a waiting ticket to the tail once. Leaving removes it from the waiting line.
+- Pausing a queue blocks new joins, walk-ins and calls. Pausing one counter blocks calls at that counter only. Staff can resolve a visit already in progress. Visitors can still track or leave their tickets.
+- Arrival codes are separate from private ticket links. Staff scan the arrival QR or type the short code, with a staff-assisted arrival action available. The code verifies ticket possession. A venue can apply its own identity policy.
 - `RETURN_WINDOW_SECONDS` defaults to 180. Staff can recall once to restart the window, or mark a turn missed after the deadline. Staff can still record a late arrival while the ticket is active. Verify these local defaults with counter staff before a pilot.
 - Reopening a ticket reads the existing visit. A new join uses a separate action, and a failed join response retains its retry key. A resolved ticket link shows its outcome for 24 hours, then returns 410. The database retains the row and its hashed key so retries cannot create a replacement ticket.
 
 
 ### Verify the workflow
 
-1. On an empty queue, select **Join queue** and copy A001’s private link. Close the visitor window.
-2. On the dashboard, add a walk-in. Give the person A002 verbally or on paper and announce their number when called. No phone, camera or location is required.
-3. Open the full copied link in a fresh browser session. A001 should still be next with zero ahead. Staff should see two waiting.
-4. Call A001. Reload the private link and confirm the same number and called status. Call next stays disabled. Mark A001 arrived, then complete it. A001 shows a completion receipt and staff can call A002.
-5. Call A002 and confirm the cancellation prompt, or wait for the return window and mark it missed. The active ticket clears.
+1. Open the public display and follow the entry QR to the preview page. Join explicitly.
+2. Add a walk-in on the staff dashboard. Open its share link in a separate browser session and verify the same ticket number and position.
+3. Call one ticket at each counter. Compare counter destinations on both private tickets and the public display.
+4. Verify an arrival code at its assigned counter and complete that visit. Confirm the shift total. Try the manual entry path when the camera is unavailable.
+5. Use a new waiting ticket to test deferral and leaving. Pause and resume the queue. With configured accounts, check that an operator cannot open a different company's queue.
 
 ```bash
 npm test
@@ -106,9 +135,13 @@ Tests start temporary loopback servers with generated credentials and isolated S
 
 ### Boundaries
 
-- Screens poll every 1.5 seconds. The public view shows the active public ticket number and waiting count. The queue has no automatic daily reset.
+- Screens poll every 1.5 seconds. The public view shows called ticket numbers and counter destinations. The queue has no automatic daily reset.
 - A random private link is a bearer credential. Keep the entire fragment after `#`. The browser remembers a ticket in local storage and the database stores a hash of the key. Use a personal browser. Clearing storage or using another device without the link can create a second ticket. There is no identity-based recovery.
-- This is a local prototype with one shared staff key and one venue. It has no public deployment, abuse controls, individual staff accounts, or on-site QR enforcement. Use only synthetic data. The remaining release scope above is future work.
+- This milestone runs locally with SQLite on one host. The server binds to loopback. Phone-to-server QR trials need a phone-reachable HTTPS deployment, and camera scanning needs a secure browser context. Use synthetic data for the local pilot. PostgreSQL, managed identity, and a hosted deployment remain separate release work.
+
+## Contributing
+
+Follow the [commit message convention](CONTRIBUTING.md#commit-messages) when committing changes.
 
 ## Build with Codex
 

@@ -4,14 +4,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 
-export async function fixture() {
+export async function fixture(env = {}) {
   const dir = mkdtempSync(tmpdir() + '/queue-')
   const key = randomUUID()
   const database = dir + '/test.db'
   const children = []
   async function start() {
     const child = spawn(process.execPath, ['backend/server.js'], {
-      env: { ...process.env, QUEUE_DB: database, PORT: '0', STAFF_KEY: key },
+      env: { ...process.env, QUEUE_DB: database, PORT: '0', STAFF_KEY: key, ...env },
       stdio: ['ignore','pipe','inherit']
     })
     children.push(child)

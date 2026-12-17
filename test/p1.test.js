@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { backup, DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import jsQR from 'jsqr'
+import { fixture } from './fixture.js'
+
+const token = () => randomBytes(32).toString('hex')
+const counters = [{ id: 'counter-1', label: 'Counter 1' }, { id: 'counter-2', label: 'Counter 2' }]
+const alphaPassword = token()
+const betaPassword = token()
+const setup = {
+  queues: [
+    { id: 'main', company: 'demo-company', location: 'demo-location', locationLabel: 'Central office',
+      label: 'General service', joinCodeRequired: true, counters },
+    { id: 'annex', company: 'demo-company', location: 'annex', locationLabel: 'Annex office',
+      label: 'Annex service', counters },
+    { id: 'other', company: 'beta', location: 'central', locationLabel: 'Other office',
+      label: 'Other service', counters }
+  ],
+  staff: [
+    { username: 'alpha-staff', password: alphaPassword, queues: ['main'] },
+    { username: 'beta-staff', password: betaPassword, queues: ['other'] }
+  ]
+}
+
+test('scoped pilot supports two counters, QR arrival, pause, fair waiting and shift totals', async t => {
+  const f = await fixture({ STAFF_KEY: '', QUEUE_PILOT_CONFIG: JSON.stringify(setup) })
+  t.after(() => f.close())
+  let urls = await Promise.all([f.start(), f.start()])
+  async function post(path, body = {}, { auth, server = 0, status = 200 } = {}) {
+    const response = await fetch(urls[server] + '/api/' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(auth && { Authorization: 'Bearer ' + auth }) },
+      body: JSON.stringify(body)
+    })
+    const data = await response.json()
+    assert.equal(response.status, status, path + ' ' + JSON.stringify(data))
+    return data
+  }
+  const login = (username, password) => post('staff/login', { username, password })
+  const { token: alpha, queues } = await login('alpha-staff', alphaPassword)
+  const { token: beta } = await login('beta-staff', betaPassword)
+  assert.deepEqual(queues.map(queue => queue.id), ['main'])
+
+  for (const queue of ['annex', 'other']) {
+    await post('staff/queue', { queue }, { auth: alpha, status: 403 })
+  }
+  await post('staff/queue', { queue: 'main' }, { auth: beta, status: 403 })
+  const staff = (route, payload = {}, options = {}) =>
+    post('staff/' + route, { queue: 'main', ...payload }, { auth: alpha, ...options })
+  const joinCode = (await staff('join-code')).code
+
+  const first = { key: token(), queue: 'main', joinCode }
+  const walkIn = { key: token(), queue: 'main' }
+  const third = { key: token(), queue: 'main', joinCode }
+  await post('join', { key: first.key, queue: 'main' }, { status: 403 })
+  const a = await post('join', first)
+  const b = await staff('walk-in', walkIn)
+  const c = await post('join', third)
+  const otherTicket = await post('join', { queue: 'other', key: token() })
+  assert.notEqual(otherTicket.id, a.id)
+  assert.equal(otherTicket.number, a.number)
+  await staff('visit', { id: otherTicket.id, action: 'cancelled', counter: 'counter-1' }, { status: 404 })
+  await post('staff/call', { queue: 'other', head: otherTicket.id, counter: 'counter-1', requestId: token() }, { auth: beta })
+  const otherDisplay = await post('display', { queue: 'other' })
+  assert.deepEqual(otherDisplay.calls, [{ id: 1, counter: 'counter-1', label: 'Counter 1' }])
+  assert.equal((await post('ticket', { key: walkIn.key })).id, b.id)
+  assert.equal((await post('ticket', { key: walkIn.key }, { server: 1 })).id, b.id)
+
+  await post('ticket/action', { key: first.key, action: 'defer' })
+  await post('ticket/action', { key: first.key, action: 'defer' })
+  assert.deepEqual((await staff('queue')).waiting.map(ticket => ticket.id), [b.id, c.id, a.id])
+
+  await staff('pause', { paused: true, message: 'Short break' })
+  const display = await post('display', { queue: 'main' })
+  assert.equal(display.paused, true)
+  assert.equal(display.message, 'Short break')
+  await staff('call', { head: b.id, counter: 'counter-1', requestId: token() }, { status: 409 })
+  await staff('pause', { paused: false })
+  await staff('pause', { counter: 'counter-2', paused: true })
+  await staff('call', { head: b.id, counter: 'counter-2', requestId: token() }, { status: 409 })
+  await staff('pause', { counter: 'counter-2', paused: false })
+
+  const calls = counters.map(counter => ({ head: b.id, counter: counter.id, requestId: token() }))
+  const results = await Promise.all(calls.map((call, server) => staff('call', call, {server})))
+  assert.deepEqual(results.map(result => result.id).sort((left, right) => left - right), [b.id, c.id])
+  for (const [index, call] of calls.entries()) {
+    assert.equal((await staff('call', call, { server: 1 - index })).id, results[index].id)
+  }
+
+  const bTicket = await post('ticket', { key: walkIn.key })
+  assert.equal(bTicket.status, 'called')
+  assert.ok(bTicket.counterLabel)
+  assert.ok(bTicket.arrivalCode)
+  const matching = bTicket.counter
+  const wrong = counters.find(counter => counter.id !== matching).id
+  await staff('check-in', { code: bTicket.arrivalCode, counter: wrong }, { status: 409 })
+  await staff('check-in', { code: bTicket.arrivalCode, counter: matching })
+  await staff('check-in', { code: bTicket.arrivalCode, counter: matching }, { server: 1 })
+  assert.equal((await post('ticket', { key: walkIn.key })).status, 'arrived')
+  await staff('visit', { id: b.id, action: 'completed', counter: matching })
+  await staff('visit', { id: b.id, action: 'completed', counter: matching })
+
+  await post('ticket/action', { key: first.key, action: 'leave' })
+  assert.equal((await post('ticket', { key: first.key })).status, 'left')
+  const newDisplay = await post('display', { queue: 'main' })
+  assert.equal(newDisplay.calls.length, 1)
+  assert.deepEqual(Object.keys(newDisplay.calls[0]).sort(), ['counter','id','label'])
+  assert.deepEqual((await post('display', { queue: 'other' })).calls, otherDisplay.calls)
+  const metrics = await staff('metrics')
+  assert.equal(metrics.completed, 1)
+  assert.ok(metrics.interventions > 0)
+
+  const cTicket = await post('ticket', { key: third.key })
+  const clock = new DatabaseSync(f.database)
+  try {
+    clock.prepare('UPDATE arrival_codes SET expiresAt=unixepoch()-1 WHERE ticketId=?').run(c.id)
+    clock.prepare('UPDATE queues SET joinCodeExpiresAt=unixepoch()-1 WHERE id=?').run('main')
+  } finally { clock.close() }
+  await staff('check-in', { code: cTicket.arrivalCode, counter: cTicket.counter }, { status: 409 })
+  await post('join', { key: token(), queue: 'main', joinCode }, { status: 409 })
+
+  await post('staff/logout', {}, { auth: alpha })
+  await staff('queue', {}, { status: 401 })
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await post('staff/login', { username: 'unknown', password: token() }, {
+      server: attempt % 2, status: 401
+    })
+  }
+  await post('staff/login', { username: 'unknown', password: token() }, { server: 1, status: 429 })
+  await f.stop()
+  urls = [await f.start()]
+  assert.equal((await post('ticket', { key: walkIn.key })).status, 'completed')
+  assert.equal((await post('display', { queue: 'main' })).calls.length, 1)
+  const source = new DatabaseSync(f.database, { readOnly: true })
+  const restoredPath = f.database + '.backup'
+  try { await backup(source, restoredPath) }
+  finally { source.close() }
+  const restored = await fixture({
+    STAFF_KEY: '', QUEUE_DB: restoredPath, QUEUE_PILOT_CONFIG: JSON.stringify(setup)
+  })
+  try {
+    urls = [await restored.start()]
+    assert.equal((await post('ticket', { key: walkIn.key })).status, 'completed')
+    assert.equal((await post('display', { queue: 'main' })).calls.length, 1)
+  } finally { await restored.close() }
+})
+
+test('real QR matrix decodes without exposing it through a GET URL', async t => {
+  const f = await fixture()
+  t.after(() => f.close())
+  const url = await f.start()
+  const value = url + '/ticket#' + token()
+  const response = await fetch(url + '/api/qr', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value })
+  })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  const {size, modules} = await response.json()
+  const scale = 4
+  const width = (size + 8) * scale
+  const rgba = new Uint8ClampedArray(width * width * 4).fill(255)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (modules[y * size + x] !== '1') continue
+      for (let dy = 0; dy < scale; dy++) {
+        for (let dx = 0; dx < scale; dx++) {
+          const start = (((y + 4) * scale + dy) * width + (x + 4) * scale + dx) * 4
+          rgba.fill(0, start, start + 3)
+        }
+      }
+    }
+  }
+  assert.equal(jsQR(rgba, width, width)?.data, value)
+  assert.equal((await fetch(url + '/api/qr')).status, 404)
+})

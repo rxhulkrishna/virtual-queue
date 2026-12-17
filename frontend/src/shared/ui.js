@@ -37,21 +37,27 @@ export async function run(button, task) {
 
 export function poll(load, render, onError) {
   let polling = false
+  let stopped = false
+  function stop() {
+    stopped = true
+    clearInterval(timer)
+  }
   async function refresh() {
-    if (busy || polling) return
+    if (busy || polling || stopped) return
     polling = true
     const start = version
     try {
       const data = await load()
       // Ignore reads started before the most recent user action.
-      if (start !== version) return
+      if (stopped || start !== version) return
       render(data)
       show('connection', '')
     } catch (err) {
-      if (start !== version) return
-      if (!onError?.(err, () => clearInterval(timer))) show('connection', err.message + ' Retrying…')
+      if (stopped || start !== version) return
+      if (!onError?.(err, stop)) show('connection', err.message + ' Retrying…')
     } finally { polling = false }
   }
   const timer = setInterval(refresh, POLL_INTERVAL_MS)
   refresh()
+  return stop
 }

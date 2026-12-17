@@ -239,7 +239,8 @@ h2 { font-size: clamp(1.4rem, 2.2vw, 1.8rem); line-height: 1.15; letter-spacing:
 .message-error { color: var(--brick); background: var(--error-surface); }
 .message-connection { color: var(--ochre); background: var(--warning-surface); }
 .message-receipt { color: var(--green-dark); background: var(--mint); width: fit-content; }
-.message-receipt:not(:empty) { margin-bottom: 16px; }
+.handoff-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.handoff-status:has(.message-receipt:not(:empty)) { margin-bottom: 16px; }
 
 @media (max-width: 760px) {
   .visitor-home, .staff-workspace { grid-template-columns: minmax(0, 1fr); }
@@ -259,4 +260,196 @@ h2 { font-size: clamp(1.4rem, 2.2vw, 1.8rem); line-height: 1.15; letter-spacing:
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Pilot controls use the same ticket, divider and form styles as the core queue. */
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.button-danger { color: var(--brick); }
+
+.bounded-section {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.bounded-section > :is(p, form, .action-row) { margin-top: 8px; }
+.bounded-section :is(h2, h3) { overflow-wrap: anywhere; }
+
+.service-notice {
+  background: var(--warning-surface);
+  color: var(--ochre);
+  border-radius: var(--control-radius);
+  padding: 12px 16px;
+  margin-block: 16px;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+.action-row, .field-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.action-row { align-items: center; }
+.field-pair { flex-direction: column; gap: 6px; }
+.field-pair label, .arrival-form label, #assistForm label { font-weight: 700; }
+
+.operations-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.operations-bar > .field-pair { flex: 1 1 12rem; min-width: 0; }
+.operations-bar > .action-row { align-self: end; }
+.operations-bar select, .arrival-form input, .field-pair input, #assistForm select {
+  width: 100%;
+  min-height: 46px;
+  min-width: 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--white);
+  color: var(--ink);
+  padding: 8px 12px;
+  font: inherit;
+}
+
+.operations-bar select { text-overflow: ellipsis; }
+.sign-in #usernameHint { color: var(--muted); font-size: .97rem; margin-bottom: 8px; }
+
+#assistForm { display: grid; gap: 8px; max-width: 25rem; }
+#assistForm .action-row { margin-top: 4px; }
+
+.staff-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap);
+  margin-top: 24px;
+}
+
+.staff-tools .action-row { margin-top: 12px; }
+
+.shift-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.shift-metrics dt { color: var(--muted); overflow-wrap: anywhere; }
+.shift-metrics dd { font: 500 1.75rem/1.2 var(--number-font); margin-top: 4px; }
+#shiftPeriod { color: var(--muted); }
+
+.arrival-form .action-row { margin-top: 6px; }
+.arrival-form input { width: min(100%, 10rem); font-family: var(--number-font); }
+.arrival-video {
+  width: min(100%, 22rem);
+  max-height: 18rem;
+  object-fit: contain;
+  border-radius: var(--control-radius);
+  background: var(--ink);
+}
+
+.handoff-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 24px;
+  align-items: center;
+}
+
+.handoff-grid p { margin-top: 6px; }
+.arrival-code {
+  color: var(--green-dark);
+  font: 500 clamp(1.25rem, 5vw, 2rem)/1.3 var(--number-font);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.qr-face:not(:empty) {
+  box-sizing: border-box;
+  width: min(100%, 12rem);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  padding: 8px;
+}
+
+.qr-face img, .qr-face canvas, .qr-face svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.display-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--gap);
+}
+
+.display-join { margin: 0; padding-top: 16px; }
+.display-join .qr-face { width: min(100%, 16rem); }
+.display-join .qr-face, .display-join .button-link { margin-top: 16px; }
+.display-board h2, .board-waiting, .board-notice { color: var(--mint); }
+.board-notice:empty { display: none; }
+.board-notice { margin-top: 12px; }
+.board-waiting { margin-top: 20px; }
+.display-calls {
+  padding: 0;
+  margin: 16px 0 0;
+  border-top: 1px dashed var(--ticket-divider);
+  list-style: none;
+}
+.display-calls li {
+  min-height: 52px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding-block: 16px;
+  border-bottom: 1px dashed var(--ticket-divider);
+  font-size: clamp(1rem, 2vw, 1.4rem);
+}
+.display-calls strong { font-size: clamp(2.25rem, 6vw, 4.75rem); }
+
+.share-dialog {
+  width: min(32rem, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  color: var(--ink);
+  background: var(--white);
+  overflow-wrap: anywhere;
+}
+.share-dialog::backdrop { background: #18262199; }
+.share-dialog .qr-face { margin-block: 16px; }
+.share-dialog #shareStatus:empty { display: none; }
+.share-dialog #shareStatus { margin-bottom: 8px; }
+
+@media (max-width: 760px) {
+  .staff-tools, .display-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .operations-bar > .field-pair { flex-basis: 10rem; }
+}
+
+@media (max-width: 420px) {
+  .handoff-grid { grid-template-columns: minmax(0, 1fr); }
+  .shift-metrics { grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr)); }
+}
+
+@media print {
+  body:has(#shareDialog[open]) :is(.site-header, .skip-link, #staff > :not(#shareDialog)) { display: none; }
+  #shareDialog[open] { position: static; width: 100%; margin: 0; max-height: none; border: 0; }
+  #shareDialog[open] :is(.action-row, #shareStatus, form) { display: none; }
+  #shareDialog::backdrop { background: transparent; }
 }

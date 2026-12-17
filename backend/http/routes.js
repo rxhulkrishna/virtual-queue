@@ -1,43 +1,113 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
-import { QueueChanged, TicketExpired, TicketUnavailable } from '../services/queue.js'
+import { JoinCodeRequired, QueueChanged, TicketExpired, TicketUnavailable } from '../services/queue.js'
+import { createQrMatrix } from '../services/qr.js'
 
-const digest = value => createHash('sha256').update(value).digest()
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const TICKET_KEY = /^[a-f0-9]{64}$/
+const VISITOR_ACTIONS = ['leave', 'defer']
+const VISIT_ACTIONS = ['arrive', 'recall', 'completed', 'missed', 'cancelled', ...VISITOR_ACTIONS]
 
 export function fail(status, message) {
   throw Object.assign(Error(message), { status })
 }
 
-function ticketKey(body) {
-  if (typeof body.key !== 'string' || !/^[a-f0-9]{64}$/.test(body.key)) fail(400, 'Invalid ticket key.')
-  return body.key
+function ticketKey(key) {
+  if (typeof key !== 'string' || !TICKET_KEY.test(key)) fail(400, 'Invalid ticket key.')
+  return key
 }
 
-export function createRouter(queue, secret) {
-  const expected = digest('Bearer ' + secret)
-  return (path, body, auth) => {
-    if (path.startsWith('/api/staff/') && !timingSafeEqual(digest(auth || ''), expected)) {
-      fail(401, 'Invalid staff key.')
-    }
+function slug(value, type, fallback) {
+  if (value === undefined) return fallback
+  if (typeof value !== 'string' || value.length > 64 || !SLUG.test(value)) fail(400, 'Invalid ' + type + '.')
+  return value
+}
+
+function id(value) {
+  if (!Number.isSafeInteger(value) || value < 1) fail(400, 'Invalid ticket number.')
+  return value
+}
+
+function timestamp(value) {
+  if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) fail(400, 'Invalid shift timestamp.')
+  return value
+}
+
+export function createRouter(queue, staffAuth) {
+  function rateLimit(bucket, seconds, maximum) {
+    if (!staffAuth.allowed(bucket, seconds, maximum)) fail(429, 'Too many attempts. Wait a moment and try again.')
+  }
+
+  return (path, body, auth, address = 'local') => {
     try {
+      if (path === '/api/qr') return createQrMatrix(body.value)
+      if (path === '/api/staff/login') {
+        rateLimit('login:' + address, 60, 30)
+        if (typeof body.username !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(body.username) ||
+            typeof body.password !== 'string' || !body.password || body.password.length > 256) {
+          fail(400, 'Enter your staff username and password.')
+        }
+        rateLimit('operator:' + body.username + ':' + address, 300, 10)
+        const session = staffAuth.login(body.username, body.password)
+        if (!session) fail(401, 'Invalid staff username or password.')
+        return { ...session, queues: queue.queueProfiles(session.queues) }
+      }
+
+      let principal
+      if (path.startsWith('/api/staff/')) {
+        principal = staffAuth.identify(auth)
+        if (!principal) {
+          rateLimit('staff-unauthorized:' + address, 60, 60)
+          fail(401, 'Staff sign-in is required or your session has expired.')
+        }
+        if (path === '/api/staff/logout') {
+          staffAuth.logout(principal)
+          return { signedOut: true }
+        }
+        if (path === '/api/staff/profile') return { queues: queue.queueProfiles(principal.queues) }
+      }
+
+      const queueId = slug(body.queue, 'queue', 'main')
+      if (principal && !principal.queues.includes(queueId)) fail(403, 'You do not have access to this queue.')
+      const counter = slug(body.counter, 'counter')
       switch (path) {
-        case '/api/queue': return queue.summary()
-        case '/api/join': return queue.join(ticketKey(body))
-        case '/api/ticket': return queue.recover(ticketKey(body))
-        case '/api/staff/queue': return queue.dashboard()
-        case '/api/staff/walk-in': return queue.walkIn(ticketKey(body))
+        case '/api/queue': return queue.summary(queueId)
+        case '/api/display': return queue.display(queueId)
+        case '/api/join':
+          rateLimit('join:' + address, 60, 90)
+          if (body.joinCode !== undefined && (typeof body.joinCode !== 'string' || !/^[a-f0-9]{32}$/.test(body.joinCode))) {
+            fail(409, 'This join code is no longer valid. Scan the current join QR or ask staff for help.')
+          }
+          return queue.join(ticketKey(body.key), queueId, body.joinCode)
+        case '/api/ticket': return queue.recover(ticketKey(body.key))
+        case '/api/ticket/action':
+          if (!VISITOR_ACTIONS.includes(body.action)) fail(400, 'Invalid ticket action.')
+          return queue.visitorAction(ticketKey(body.key), body.action)
+        case '/api/staff/queue': return queue.dashboard(queueId, counter)
+        case '/api/staff/walk-in': return queue.walkIn(ticketKey(body.key), queueId)
         case '/api/staff/call':
-          if (!Number.isSafeInteger(body.head)) fail(400, 'Missing ticket number.')
-          return queue.call(body.head)
+          return queue.call(id(body.head), queueId, counter,
+            body.requestId === undefined ? undefined : ticketKey(body.requestId))
         case '/api/staff/visit':
-          if (!Number.isSafeInteger(body.id) || body.id < 1) fail(400, 'Invalid ticket number.')
-          if (!['arrive', 'recall', 'completed', 'missed', 'cancelled'].includes(body.action)) fail(400, 'Invalid visit action.')
-          return queue.transition(body.id, body.action)
+          if (!VISIT_ACTIONS.includes(body.action)) fail(400, 'Invalid visit action.')
+          return queue.transition(id(body.id), body.action, queueId, counter)
+        case '/api/staff/check-in':
+          rateLimit('arrival:' + address + ':' + queueId, 60, 90)
+          if (typeof body.code !== 'string' || !/^\d{8}$/.test(body.code)) fail(400, 'Enter the eight-digit arrival code.')
+          return queue.checkIn(body.code, queueId, counter)
+        case '/api/staff/pause':
+          if (typeof body.paused !== 'boolean' ||
+              (body.message !== undefined && (typeof body.message !== 'string' || body.message.length > 160))) {
+            fail(400, 'Enter a valid pause setting and a message of up to 160 characters.')
+          }
+          return queue.pause(queueId, counter, body.paused, body.message?.trim() ?? '')
+        case '/api/staff/join-code': return queue.joinCode(queueId)
+        case '/api/staff/metrics': return queue.metrics(queueId, timestamp(body.start), timestamp(body.end))
         default: fail(404, 'Unknown request.')
       }
     } catch (error) {
       if (error instanceof QueueChanged) fail(409, error.message)
+      if (error instanceof JoinCodeRequired) fail(403, error.message)
       if (error instanceof TicketExpired) fail(410, 'This ticket link has expired.')
-      if (error instanceof TicketUnavailable) fail(404, 'Ticket unavailable. Check your private link or ask staff.')
+      if (error instanceof TicketUnavailable) fail(404, error.message || 'Ticket unavailable. Check your private link or ask staff.')
       throw error
     }
   }

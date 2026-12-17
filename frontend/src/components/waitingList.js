@@ -13,7 +13,7 @@ function ticketRow(ticket, index) {
   const row = document.createElement('li')
   row.className = index === 0 ? 'row queue-next' : 'row'
   row.append(
-    text(label(ticket.id), 'queue-number'),
+    text(label(ticket.number ?? ticket.id), 'queue-number'),
     text(ticket.source === 'visitor' ? 'Visitor' : 'Walk-in', 'queue-source')
   )
   if (index === 0) row.append(text('Next', 'queue-position'))
@@ -21,7 +21,7 @@ function ticketRow(ticket, index) {
 }
 
 export function renderWaitingList(list, tickets) {
-  const queue = JSON.stringify(tickets.map(({ id, source }) => [id, source]))
+  const queue = JSON.stringify(tickets.map(({ id, number, source }) => [id, number, source]))
   if (renderedQueues.get(list) === queue) return
 
   if (tickets.length > 0) {

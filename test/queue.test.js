@@ -25,7 +25,7 @@ test('two servers share FIFO, retry keys, access limits and durable state', asyn
   assert.ok(joins.every(r => r.id === 1))
   const walks = await race(i => post('staff/walk-in', walk, true, i))
   assert.ok(walks.every(r => r.id === 2))
-  await post('ticket', walk, false, 0, 404)
+  assert.equal((await post('ticket', walk)).id, 2)
   await post('ticket', {key:'a'.repeat(64)}, false, 0, 404)
   await post('staff/call', {head:2}, true, 0, 409)
   const [calls] = await Promise.all([

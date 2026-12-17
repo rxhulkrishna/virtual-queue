@@ -32,7 +32,7 @@ for (const version of [0, 1]) {
       const { id, status, current, ahead } = queue.recover(waitingKey)
       assert.deepEqual({ id, status, current, ahead }, { id: 3, status: 'waiting', current: null, ahead: 0 })
       assert.equal(queue.recover(calledKey).status, 'closed')
-      assert.deepEqual(queue.call(2), { id: 2 })
+      assert.deepEqual(queue.call(2), { id: 2, number: 2 })
       assert.equal(queue.dashboard().active, null)
       assert.equal(queue.join(waitingKey).id, 3)
       assert.equal(queue.walkIn(randomBytes(32).toString('hex')).id, 4)
@@ -40,8 +40,37 @@ for (const version of [0, 1]) {
       repo.close()
     }
     const check = new DatabaseSync(file)
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 2)
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 3)
     assert.equal(check.prepare('SELECT status FROM tickets WHERE id=1').get().status, 'closed')
     check.close()
   })
 }
+
+test('upgrade schema version 2 with a live counter and private ticket', t => {
+  const dir = mkdtempSync(tmpdir() + '/queue-pilot-migration-')
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = dir + '/legacy.sqlite'
+  const key = randomBytes(32).toString('hex')
+  const hash = createHash('sha256').update(key).digest('hex')
+  const legacy = new DatabaseSync(file)
+  try {
+    for (const name of ['001-tickets.sql', '002-ticket-lifecycle.sql']) {
+      legacy.exec(readFileSync(new URL('../backend/database/migrations/' + name, import.meta.url), 'utf8'))
+    }
+    legacy.exec('PRAGMA user_version=2')
+    legacy.prepare(`INSERT INTO tickets (id,request_hash,source,status,calledAt,returnBy)
+      VALUES (1,?,'visitor','called',unixepoch(),unixepoch()+180)`).run(hash)
+  } finally { legacy.close() }
+
+  const repo = openRepository(file)
+  try {
+    const queue = createQueue(repo)
+    const migrated = queue.recover(key)
+    assert.equal(migrated.status, 'called')
+    assert.equal(migrated.counter, 'counter-1')
+    assert.equal(queue.dashboard('main', 'counter-2').active, null)
+    queue.transition(1, 'arrive')
+    queue.transition(1, 'completed')
+    assert.equal(queue.recover(key).status, 'completed')
+  } finally { repo.close() }
+})

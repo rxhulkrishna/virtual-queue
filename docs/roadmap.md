@@ -1,6 +1,6 @@
 # Virtual Queue feature roadmap
 
-The local app serves one first-in, first-out queue with private ticket recovery, staff-assisted walk-ins and a single active visit. The remaining roadmap is based on the [release scope](../README.md#planned-release-scope) and code review. Venue procedures still need a pilot.
+The local pilot supports scoped queues with multiple counters, self-service and walk-in tickets, and one active visit per counter. The remaining roadmap is based on the [release scope](../README.md#planned-release-scope) and code review. Venue procedures still need a pilot.
 
 ## P0 · Finish one counter visit
 
@@ -16,13 +16,28 @@ For local testing, the return window defaults to three minutes. One recall start
 
 ## P1 · Prepare a supervised pilot
 
+Implemented for a single local host. Browser checks used a simulated camera feed. A phone-reachable HTTPS deployment and a live venue rehearsal are still required for a physical pilot. Confirm the deferral and pause policies with operators.
+
 | Priority | UI changes | Backend changes and acceptance check |
 | --- | --- | --- |
 | Keep the line fair | Offer **Leave** and **Defer once** with a preview of the new position. Add staff-assisted equivalents. | Separate queue order from ticket ID. Agree where deferred visitors re-enter. Race deferral against a call and verify only one succeeds. A retry cannot defer twice. |
 | Manage interruptions | Show a pause banner, a return message and staff **Pause** and **Resume** controls. | Persist pause state and define which actions remain available. Verify a stale browser cannot bypass pause and restarting preserves order. |
-| Support on-site entry | Provide a high-contrast public number board and rotating join QR. Offer arrival scanning and an equivalent staff action without a phone, camera or location. | Bind short-lived codes to venue and purpose. Validate arrival against the called ticket. Reject expired or mismatched codes. Inspect display responses for private data and test the entire assisted flow by keyboard. |
+| Share walk-in tickets | After **Add walk-in**, offer a private link and show a scannable handoff QR on a customer-facing screen or printed slip. Keep verbal or paper numbering available. | Issue a tracking credential for the existing walk-in. Scanning twice opens the same ticket and leaves its order intact. A public ticket number alone cannot open the private view. |
+| Publish a join QR and public display | Use a printed or on-screen join QR for the correct location and queue. Show only called numbers and their destinations on the public board. | Resolve location and service on the server. A scan opens a join page with a confirmation step. Offer short-lived join codes where a venue needs a narrower joining window. A forwarded QR is still shareable. Verify location routing and absence of private links on the display. |
+| Verify arrival at the counter | Show a separate check-in QR and short code on the called ticket. Staff scan or enter the code from their dashboard. Keep staff-assisted arrival available. | Use an expiring, single-use arrival credential bound to the ticket, venue and assigned counter. Require authorized staff, validate the state and consume the code atomically. Test duplicate scans, wrong counters, expired codes and camera denial. This proves possession of the ticket, and identity checks remain a separate venue policy. |
+| Support a shared queue across counters | Let staff select an authorized counter, call the next eligible ticket and direct the visitor to that counter by name or number. Pilot two counters serving one queue. | Model counters independently from queues. Assign the ticket and reserve the counter in one transaction. Enforce one active visit per counter and one assignment per ticket. Verify simultaneous calls allocate distinct tickets in order, retries preserve assignments, and an unavailable counter can pause new calls while staff resolve its active visit. |
 | Protect live access | Give operators individual sign-in and sign-out. Explain session expiry without losing the pending action. | Before external access, enable HTTPS, check venue membership on every staff request, rate-limit joins and login attempts, and test backup restoration. Verify a different venue's operator cannot read or change the line. |
 | Measure the pilot | Show aggregate missed turns, completed visits and staff interventions per shift. | Record timestamped transitions once per action without links or raw coordinates. Reconcile totals against a scripted shift. Observe standing time directly before and during the pilot because time in the virtual line includes time spent away. |
+
+## Product model for multiple companies
+
+The local pilot uses company, location, queue and counter configuration. Cross-company access checks run against local fixtures. Managed PostgreSQL hosting, staffed transfers and self-service company onboarding are future release work.
+
+- **Company → location → service queue.** Each company owns its locations, staff memberships and operating settings. Each location owns the queues and counters used on site. A ticket joins a named queue before it is assigned to any counter.
+- **Queues and counters are separate.** Start with a shared FIFO queue feeding two equivalent counters. Add separate queues when services differ, and map each counter to the services it can handle. Choose the first eligible ticket in queue order. Make transfer an explicit staff action with an audit trail and a documented place-in-line policy.
+- **Enforce company and location scope.** Give company admins and counter staff separate permissions. Check membership and location access on the server for every staff read and write. Keep internal IDs globally unique and scope short public numbers to a location or queue. Test that Company A cannot read or mutate Company B's tickets, even with known IDs.
+- **Deploy for multiple customers.** Before shared hosting, move to PostgreSQL, with tenant-scoped constraints, transactions and authorization. Consider row-level security as an additional safeguard. Give company admins self-service setup for locations, queues, counters, staff invitations and printable QR signage after validating the internal setup workflow.
+- **Order of delivery.** Ship one-location walk-in sharing and join QR first. Add the arrival scan and second counter next. Complete tenant isolation and staff authorization before hosting more than one company. Keep service routing, transfers and self-service setup behind those milestones.
 
 ## P2 · Extend after observation
 

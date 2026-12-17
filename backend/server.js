@@ -4,6 +4,7 @@ import { serveAsset } from './http/assets.js'
 import { createRouter, fail } from './http/routes.js'
 import { openRepository } from './repositories/tickets.js'
 import { createQueue } from './services/queue.js'
+import { createStaffAuth } from './services/staff-auth.js'
 
 async function parseBody(req) {
   if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') {
@@ -27,9 +28,11 @@ async function parseBody(req) {
   return body
 }
 
-const { host, port, databaseFile, staffKey, returnSeconds } = loadConfig()
+const { host, port, databaseFile, staffKey, returnSeconds, pilot } = loadConfig()
 const repository = openRepository(databaseFile)
-const route = createRouter(createQueue(repository, returnSeconds), staffKey)
+repository.write(() => repository.provision(pilot.queues))
+const staffAuth = createStaffAuth(repository, { staff: pilot.staff, staffKey })
+const route = createRouter(createQueue(repository, returnSeconds), staffAuth)
 
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
@@ -43,7 +46,7 @@ const server = createServer(async (req, res) => {
       return
     }
     const body = await parseBody(req)
-    const result = route(path, body, req.headers.authorization)
+    const result = route(path, body, req.headers.authorization, req.socket.remoteAddress)
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(result))
   } catch (err) {

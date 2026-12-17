@@ -7,7 +7,7 @@ test('page routes serve the browser app and keep server files private', async t 
   t.after(() => app.close())
   const url = await app.start()
 
-  for (const path of ['/', '/staff', '/ticket']) {
+  for (const path of ['/', '/staff', '/ticket', '/display']) {
     const response = await fetch(url + path)
     assert.equal(response.status, 200, path)
     assert.match(response.headers.get('content-type'), /^text\/html/)
@@ -17,7 +17,7 @@ test('page routes serve the browser app and keep server files private', async t 
 
   for (const path of [
     '/backend/server.js', '/backend/config/environment.js', '/backend/database/migrations/001-tickets.sql',
-    '/data/queue.sqlite', '/data/.local-staff-key', '/.env', '/package.json', '/test/fixture.js'
+    '/node_modules/jsqr/dist/jsQR.js', '/data/queue.sqlite', '/data/.local-staff-key', '/.env', '/package.json', '/test/fixture.js'
   ]) {
     const response = await fetch(url + path)
     assert.equal(response.status, 404, path)
