@@ -1,19 +1,39 @@
 import { api } from '../api/api.js'
 import { $, show, poll } from '../shared/ui.js'
 import { label } from '../shared/tickets.js'
-import { joinUrl, queueTitle, readJoinCode, selectedQueue } from '../shared/queueContext.js'
+import { joinUrl, readJoinCode, selectedQueue } from '../shared/queueContext.js'
 import { renderQr } from '../components/qr.js'
 
 export function mountDisplay() {
   const queue = selectedQueue()
   let renderedCalls
   let renderedJoin
+  let lastData
+
+  function showEntryStatus(message) {
+    $('displayQr').hidden = true
+    $('displayQr').replaceChildren()
+    $('displayQrStatus').hidden = false
+    show('displayQrStatus', message)
+  }
+
   poll(() => api.display(queue), data => {
-    show('displayLocation', queueTitle(data.label, data.location))
-    const message = data.paused ? 'Queue paused. ' + (data.message || 'Please check with staff.') : ''
+    lastData = data
+    show('displayTitle', data.label)
+    show('displayLocation', data.location === data.label ? '' : data.location)
+    const intake = data.intake
+    const ended = intake?.state === 'ended'
+    const draining = intake?.state === 'draining'
+    const blocked = ended || draining || data.paused || intake?.full
+    let message = ''
+    if (ended) message = intake.message || 'Service has ended.'
+    else if (data.paused) message = 'Queue paused. ' + (data.message || 'Please check with staff.')
+    else if (draining) message = intake.message || 'Entry is closed. Tickets already in line will be served.'
+    else if (intake?.full) message = 'The queue is full. Entry will reopen when a spot becomes available.'
     show('displayNotice', message)
-    show('displayWaiting', data.count + (data.count === 1 ? ' person waiting' : ' people waiting'))
-    const calls = JSON.stringify(data.calls)
+    show('displayWaiting', ended ? '' : data.count + (data.count === 1 ? ' person waiting' : ' people waiting'))
+    const empty = ended ? 'No visits in progress.' : 'No tickets called yet.'
+    const calls = JSON.stringify([data.calls, empty])
     if (calls !== renderedCalls) {
       renderedCalls = calls
       const rows = data.calls.map(call => {
@@ -28,36 +48,54 @@ export function mountDisplay() {
       })
       if (!rows.length) {
         const row = document.createElement('li')
-        row.textContent = 'No tickets called yet.'
+        row.className = 'board-empty'
+        row.textContent = empty
         rows.push(row)
       }
       $('displayCalls').replaceChildren(...rows)
     }
 
     const { code, expiresAt } = readJoinCode()
-    const validCode = code && (!expiresAt || Date.now() < expiresAt * 1000)
-    const joining = !data.paused && (!data.joinCodeRequired || validCode)
+    const validCode = /^[a-f0-9]{32}$/.test(code) && (!expiresAt || Date.now() < expiresAt * 1000)
+    const joining = !blocked && (!data.joinCodeRequired || validCode)
     const url = joining ? joinUrl(queue, validCode ? code : '') : null
     const joinTarget = url?.href || ''
-    if (joinTarget === renderedJoin) return
-    renderedJoin = joinTarget
-    $('displayQr').hidden = !url
+    const status = blocked ? 'Entry is currently unavailable.' : 'Ask staff for the current join QR.'
+    const renderKey = joinTarget || status
+    $('displayAssist').hidden = Boolean(blocked)
+    if (renderKey === renderedJoin) return
+    renderedJoin = renderKey
     $('displayJoinLink').hidden = !url
+    $('displayJoinHint').hidden = !url
     if (url) {
       $('displayJoinLink').href = url
-      show('displayJoinHint', 'Scan with your phone camera. You’ll confirm before joining.')
-      renderQr($('displayQr'), url.href, { label: 'Scan to open the join page' }).catch(() => {
-        if (renderedJoin !== url.href) return
-        show('displayJoinHint', 'The QR is unavailable. Use the join link below or ask staff.')
+      showEntryStatus('Preparing the join QR…')
+      const qr = document.createElement('div')
+      renderQr(qr, url.href, { label: 'Scan to open the join page' }).then(() => {
+        if (renderedJoin !== renderKey) return
+        $('displayQr').replaceChildren(...qr.childNodes)
+        $('displayQr').hidden = false
+        $('displayQrStatus').hidden = true
+      }).catch(() => {
+        if (renderedJoin !== renderKey) return
+        $('displayJoinHint').hidden = true
+        showEntryStatus('QR unavailable. Use the join link below or ask staff.')
       })
     } else {
-      $('displayQr').replaceChildren()
-      show('displayJoinHint', data.paused ? 'Joining is paused. Ask staff when the queue will reopen.' : 'Ask staff for the current join QR.')
+      showEntryStatus(status)
     }
-  }, error => {
-    $('displayQr').hidden = true
+  }, (error, stop) => {
     $('displayJoinLink').hidden = true
+    $('displayJoinHint').hidden = true
+    $('displayAssist').hidden = true
     renderedJoin = undefined
-    if (error.status === 404) show('displayJoinHint', 'This queue could not be found.')
+    showEntryStatus('Ask staff about joining.')
+    if ([400, 404].includes(error.status)) {
+      stop()
+      show('displayNotice', 'This queue could not be found.')
+    } else {
+      show('displayNotice', lastData ? 'Live updates interrupted. Check with staff for the latest calls.' : 'Connecting to the queue…')
+    }
+    return true
   })
 }

@@ -2,6 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { openRepository } from '../backend/repositories/tickets.js'
+import { createQueue, TicketExpired, TicketUnavailable } from '../backend/services/queue.js'
 import { fixture } from './fixture.js'
 
 test('two servers share FIFO, retry keys, access limits and durable state', async t => {
@@ -81,4 +86,43 @@ test('two servers share FIFO, retry keys, access limits and durable state', asyn
   await post('ticket', visitor, false, 0, 410)
   await post('join', visitor, false, 0, 410)
   assert.deepEqual(await post('queue'), {count:0,current:null})
+})
+
+test('a retired queue still honors private receipts until expiry', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'retired-queue-'))
+  const database = join(dir, 'queue.sqlite')
+  t.after(() => rmSync(dir, { recursive: true }))
+  const key = randomBytes(32).toString('hex')
+  const first = openRepository(database)
+  let receipt
+  try {
+    const queue = createQueue(first)
+    const { id } = queue.join(key)
+    queue.call(id)
+    queue.transition(id, 'arrive')
+    queue.transition(id, 'completed')
+    receipt = queue.recover(key)
+  } finally { first.close() }
+
+  const reopened = openRepository(database)
+  try {
+    // Remove the demo queue while keeping another queue available.
+    reopened.write(() => reopened.provision([{
+      id: 'annex', company: 'demo-company', location: 'annex', locationLabel: 'Annex', label: 'Annex service',
+      counters: [{ id: 'counter-1', label: 'Counter 1' }]
+    }]))
+    const queue = createQueue(reopened)
+    assert.equal(receipt.status, 'completed')
+    assert.deepEqual(queue.recover(key), receipt)
+    assert.deepEqual(queue.join(key), receipt)
+    assert.throws(() => queue.display(), TicketUnavailable)
+    assert.throws(() => queue.join(randomBytes(32).toString('hex')), TicketUnavailable)
+    assert.throws(() => queue.recover(randomBytes(32).toString('hex')), TicketUnavailable)
+
+    const db = new DatabaseSync(database)
+    try { db.prepare('UPDATE tickets SET resolvedAt=unixepoch()-86400 WHERE id=?').run(receipt.id) }
+    finally { db.close() }
+    assert.throws(() => queue.recover(key), TicketExpired)
+    assert.throws(() => queue.join(key), TicketExpired)
+  } finally { reopened.close() }
 })

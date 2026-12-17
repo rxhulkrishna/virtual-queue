@@ -1,7 +1,7 @@
 import { $, show, run } from '../shared/ui.js'
 import { renderQr, scanQr } from './qr.js'
 
-export function createQrView(container, onError) {
+export function createQrView(container, onError, onReady) {
   let current
   return function updateQr(value, description) {
     if (current === value) return
@@ -10,7 +10,9 @@ export function createQrView(container, onError) {
     if (!value) return
     const content = document.createElement('div')
     container.append(content)
-    renderQr(content, value, { label: description }).catch(() => {
+    renderQr(content, value, { label: description }).then(() => {
+      if (current === value) onReady?.()
+    }, () => {
       if (current === value) onError()
     })
   }

@@ -5,6 +5,7 @@ import { extname } from 'node:path'
 const pages = ['/', '/staff', '/ticket', '/display']
 const assets = new Map(pages.map(path => [path, 'index.html']))
 for (const file of [
+  'call-alerts-sw.js',
   'styles/main.css',
   'assets/ticket.svg',
   'assets/fonts/atkinson-hyperlegible-next-latin.woff2',
@@ -17,7 +18,9 @@ for (const file of [
   'src/components/waitingList.js',
   'src/config/client.js',
   'src/pages/home.js',
+  'src/pages/companySetup.js',
   'src/pages/display.js',
+  'src/pages/staffOperations.js',
   'src/pages/staffTools.js',
   'src/pages/staff.js',
   'src/pages/ticket.js',
