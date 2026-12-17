@@ -11,21 +11,21 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
-    <nav class="frame site-nav" aria-label="Main">
-      <a href="/" class="brand">
-        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+    <div class="frame header-layout">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 36 36" aria-hidden="true">
           <rect width="36" height="36" rx="9" fill="#005A49"/>
           <path d="M7 10h22v5a3 3 0 0 0 0 6v5H7v-5a3 3 0 0 0 0-6Z" fill="#E4F0E8"/>
           <path d="m13 18 3 3 6-6" stroke="#005A49" stroke-width="2.4" fill="none"/>
         </svg>
         <span>Virtual Queue</span>
-      </a>
-      <div class="nav-actions">
-        <a id="publicDisplay" class="nav-link" href="/display">Public display</a>
-        <a id="switch" class="nav-link" href="/staff">Staff access</a>
-        <button class="button button-text" id="out" hidden>Sign out</button>
       </div>
-    </nav>
+      <nav class="site-nav" aria-label="Main">
+        <a id="visitorNav" class="nav-link" href="/">Visitor</a>
+        <a id="publicDisplay" class="nav-link" href="/display">Public display</a>
+        <a id="staffNav" class="nav-link" href="/staff">Staff</a>
+      </nav>
+    </div>
   </header>
 
   <template id="queueStats">
@@ -45,12 +45,13 @@
         <h1 id="homeTitle">Join the queue</h1>
         <p class="lead" id="joinIntro">Take a ticket for the main counter and follow your place in line.</p>
         <p id="joinNotice" class="service-notice" role="status" hidden></p>
+        <p id="joinLocationHint" class="join-location-hint" hidden>When you join, your browser will ask to check that you’re near the venue.</p>
         <button id="join" class="button button-primary" disabled>Join queue</button>
-        <p class="assist">Need help joining? Ask staff for a walk-in ticket.</p>
+        <p class="assist" id="joinAssist">Need help joining? Ask staff for a walk-in ticket.</p>
         <div data-messages></div>
       </div>
       <section class="join-board ticket-panel" aria-labelledby="boardTitle">
-        <h2 id="boardTitle">Main counter</h2>
+        <h2 id="boardTitle">Queue status</h2>
         <dl id="homeStats" class="metrics metrics-board"></dl>
       </section>
     </section>
@@ -58,12 +59,14 @@
     <section id="private" class="ticket-page" aria-labelledby="ticketTitle" hidden>
       <header class="page-heading">
         <h1 id="ticketTitle">Your ticket</h1>
-        <p id="ticketQueueName">Main counter</p>
+        <p id="ticketQueueName"></p>
       </header>
+      <div id="ticketConnection" class="messages"></div>
       <div id="ticketPanel" class="ticket-panel private-ticket" aria-live="polite" aria-atomic="true">
         <strong id="number" class="queue-number ticket-number">—</strong>
         <h2 id="status">Checking ticket…</h2>
         <p id="position"></p>
+        <p id="ticketEstimate" hidden></p>
       </div>
       <section id="ticketArrival" class="bounded-section handoff-grid" aria-labelledby="ticketArrivalTitle" hidden>
         <div>
@@ -75,6 +78,12 @@
         <div class="qr-face" id="arrivalQr"></div>
       </section>
       <p id="ticketNotice" class="service-notice" role="status" hidden></p>
+      <section id="callAlerts" class="bounded-section" aria-labelledby="callAlertsTitle" hidden>
+        <h2 id="callAlertsTitle">Call alerts</h2>
+        <p id="callAlertHint"></p>
+        <button class="button button-secondary" id="toggleCallAlerts" type="button">Turn on call alerts</button>
+        <p id="callAlertStatus" role="status"></p>
+      </section>
       <section id="manageTicket" class="bounded-section" aria-labelledby="manageTicketTitle" hidden>
         <h2 id="manageTicketTitle">Manage your place</h2>
         <p id="deferHint"></p>
@@ -93,32 +102,38 @@
     </section>
 
     <section id="display" aria-labelledby="displayTitle" hidden>
-      <header class="page-heading">
+      <header class="page-heading display-heading">
         <h1 id="displayTitle">Queue display</h1>
         <p id="displayLocation"></p>
       </header>
       <div class="display-layout">
-        <section class="ticket-panel display-board" aria-labelledby="displayServing">
+        <section class="display-board" aria-labelledby="displayServing">
           <h2 id="displayServing">Now serving</h2>
           <p id="displayNotice" class="board-notice" role="status"></p>
-          <ul id="displayCalls" class="display-calls" role="list" aria-live="polite" aria-relevant="additions text"></ul>
+          <ul id="displayCalls" class="display-calls" role="list" aria-live="polite" aria-relevant="additions text"><li class="board-empty">Checking calls…</li></ul>
           <p id="displayWaiting" class="board-waiting"></p>
         </section>
-        <section class="display-join bounded-section" aria-labelledby="displayJoinTitle">
+        <section class="display-join" aria-labelledby="displayJoinTitle">
           <h2 id="displayJoinTitle">Join the queue</h2>
-          <p id="displayJoinHint">Scan with your phone camera. You’ll confirm before joining.</p>
-          <div class="qr-face" id="displayQr" hidden></div>
+          <div class="display-qr-plate">
+            <p id="displayQrStatus" role="status">Checking entry…</p>
+            <div class="qr-face" id="displayQr" hidden></div>
+          </div>
+          <p id="displayJoinHint" hidden>Scan with your phone camera. You’ll confirm before joining.</p>
           <a class="button button-secondary button-link" id="displayJoinLink" href="/" hidden>Open join page</a>
-          <p class="assist">Prefer paper? Ask staff for a walk-in ticket.</p>
+          <p class="assist" id="displayAssist" hidden>Ask staff for a walk-in ticket if you need one on paper.</p>
         </section>
       </div>
       <div data-messages></div>
     </section>
 
     <section id="staff" aria-labelledby="staffTitle" hidden>
-      <header class="page-heading">
-        <h1 id="staffTitle" tabindex="-1">Staff dashboard</h1>
-        <p id="staffQueueName">Main counter</p>
+      <header class="page-heading staff-heading">
+        <div>
+          <h1 id="staffTitle" tabindex="-1">Staff dashboard</h1>
+          <p id="staffQueueName">Main counter</p>
+        </div>
+        <button class="button button-secondary" id="out" hidden>Sign out</button>
       </header>
 
       <form class="sign-in" id="login">
@@ -129,16 +144,24 @@
         <input id="key" type="password" required autocomplete="current-password">
         <button class="button button-primary">Sign in</button>
       </form>
+      <form class="sign-in" id="staffActivation" hidden>
+        <label for="activationPassword">Choose a staff password</label>
+        <input id="activationPassword" type="password" autocomplete="new-password" minlength="16" maxlength="256" required aria-describedby="activationHint">
+        <p id="activationHint">Use at least 16 characters. This invitation grants access to the queues selected by your admin.</p>
+        <button class="button button-primary">Activate staff account</button>
+      </form>
       <div id="staffOperations" class="operations-bar" hidden>
-        <div class="field-pair">
-          <label for="staffQueue">Queue</label>
-          <select id="staffQueue"></select>
+        <div class="staff-selectors">
+          <div class="field-pair">
+            <label for="staffQueue">Queue</label>
+            <select id="staffQueue"></select>
+          </div>
+          <div class="field-pair">
+            <label for="staffCounter">Serving from</label>
+            <select id="staffCounter"></select>
+          </div>
         </div>
-        <div class="field-pair">
-          <label for="staffCounter">Serving from</label>
-          <select id="staffCounter"></select>
-        </div>
-        <div class="action-row">
+        <div class="action-row" id="staffQuickActions">
           <button class="button button-secondary" id="pauseQueue">Pause queue</button>
           <button class="button button-secondary" id="pauseCounter">Pause counter</button>
           <a class="button button-text button-link" id="openDisplay" href="/display" target="_blank" rel="noopener">Open public display</a>
@@ -164,9 +187,11 @@
                 <button class="button button-inverse" id="complete" hidden>Complete</button>
               </div>
               <div class="secondary-visit-actions">
-                <button class="button button-ticket" id="recall">Recall</button>
+                <button class="button button-ticket" id="recall" aria-describedby="recallHint">Recall visitor</button>
                 <button class="button button-ticket" id="missed" aria-describedby="activeStatus" disabled>Mark missed</button>
               </div>
+              <p class="active-recall-hint" id="recallHint" hidden>Recall starts a fresh return window and replaces the arrival code. You can do this once.</p>
+              <button class="button button-ticket" id="openTransfer" hidden>Transfer to another counter</button>
               <button class="button button-ticket-danger" id="cancel">Cancel ticket</button>
             </div>
           </div>
@@ -184,7 +209,7 @@
             <video id="arrivalVideo" class="arrival-video" aria-label="Camera preview" playsinline muted hidden></video>
           </section>
           <div id="emptyCounter" class="counter-empty">
-            <p>No active ticket</p>
+            <p id="emptyCounterTitle">No active ticket</p>
             <span id="counterInstruction">Add a walk-in or wait for a visitor to join.</span>
           </div>
         </section>
@@ -197,7 +222,7 @@
           <dl id="staffStats" class="metrics metrics-inline"></dl>
           <button class="button button-primary call-button" id="call" aria-describedby="callHint" disabled>Call next</button>
           <p class="call-hint" id="callHint"></p>
-          <ol id="line" class="waiting-list" role="list" aria-labelledby="lineHeading"></ol>
+          <ol id="line" class="waiting-list" role="list" aria-labelledby="lineHeading" tabindex="0"></ol>
           <form id="assistForm" class="bounded-section" hidden>
             <label for="assistTicket">Help someone in line</label>
             <select id="assistTicket" required></select>
@@ -209,12 +234,41 @@
         </section>
       </div>
       <div id="staffTools" class="staff-tools" hidden>
-        <section class="bounded-section" aria-labelledby="entryToolsTitle">
-          <h2 id="entryToolsTitle">Join QR</h2>
-          <p id="joinPolicy"></p>
+        <section class="bounded-section" id="intakeTools" aria-labelledby="intakeToolsTitle" hidden>
+          <h2 id="intakeToolsTitle">Queue intake</h2>
+          <p id="intakeStatus" role="status"></p>
+          <p id="intakeRemaining"></p>
           <div class="action-row">
-            <button class="button button-secondary" id="makeJoinCode">Create short-lived join QR</button>
+            <button class="button button-secondary" id="changeIntake">Close intake</button>
+            <button class="button button-text button-danger" id="endService" aria-describedby="intakeRemaining" hidden>End service</button>
           </div>
+          <details class="staff-disclosure">
+            <summary>Waiting capacity</summary>
+            <form id="capacityForm" class="field-pair">
+              <label for="waitingLimit">Maximum waiting tickets</label>
+              <p id="capacityHint">Leave blank for no limit. A full queue pauses new tickets until someone leaves the waiting list.</p>
+              <div class="action-row">
+                <input id="waitingLimit" type="number" min="1" max="9007199254740991" aria-describedby="capacityHint">
+                <button class="button button-secondary" id="saveCapacity">Save capacity</button>
+              </div>
+            </form>
+          </details>
+        </section>
+        <section class="bounded-section" aria-labelledby="entryToolsTitle">
+          <h2 id="entryToolsTitle">Entry sign</h2>
+          <p id="joinPolicy"></p>
+          <div class="action-row" id="entrySignActions">
+            <button class="button button-secondary" id="openJoinSign">Preview entry sign</button>
+            <button class="button button-secondary" id="makeJoinCode" aria-describedby="joinPolicy">Create temporary join QR</button>
+          </div>
+          <details id="reissueTools" class="staff-disclosure" hidden>
+            <summary>Replace a walk-in tracking link</summary>
+            <div class="field-pair">
+              <label for="reissueTicket">Walk-in ticket</label>
+              <select id="reissueTicket"></select>
+              <button class="button button-secondary" id="openReissue">Verify and replace link</button>
+            </div>
+          </details>
         </section>
         <section class="bounded-section" aria-labelledby="shiftTitle">
           <div class="queue-heading">
@@ -229,18 +283,109 @@
           <p class="call-hint" id="metricsMessage" role="status"></p>
         </section>
       </div>
+      <details id="companySetup" class="bounded-section company-setup" hidden>
+        <summary>Company setup</summary>
+        <div class="company-setup-heading">
+          <h2 id="companyName"></h2>
+          <button id="refreshCompany" type="button" class="button button-secondary">Refresh company setup</button>
+        </div>
+        <div id="companyForms" class="company-forms" hidden>
+          <form id="companyQueueForm" class="field-pair" aria-labelledby="companyQueueTitle">
+            <h3 id="companyQueueTitle">Create a service queue</h3>
+            <label for="companyLocation">Location</label>
+            <select id="companyLocation" required></select>
+            <div id="companyNewLocation" class="field-pair" hidden>
+              <label for="companyLocationLabel">New location name</label>
+              <input id="companyLocationLabel" maxlength="80">
+              <label for="companyLocationId">Location URL name</label>
+              <input id="companyLocationId" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="64" autocomplete="off" aria-describedby="companyUrlHint">
+            </div>
+            <label for="companyQueueLabel">Queue name</label>
+            <input id="companyQueueLabel" maxlength="80" required>
+            <label for="companyQueueId">Queue URL name</label>
+            <input id="companyQueueId" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="64" required autocomplete="off" aria-describedby="companyUrlHint">
+            <p class="assist" id="companyUrlHint">Use lowercase letters, numbers and hyphens.</p>
+            <label for="companyCounters">Counter names</label>
+            <textarea id="companyCounters" rows="3" maxlength="500" required aria-describedby="companyCounterHint"></textarea>
+            <p class="assist" id="companyCounterHint">Enter one name per line. A counter with the same name at this location can serve both queues.</p>
+            <button class="button button-primary" type="submit">Create queue</button>
+            <p id="companyQueueStatus" class="service-notice" role="status" hidden></p>
+          </form>
+          <form id="companyInviteForm" class="field-pair" aria-labelledby="companyInviteTitle">
+            <h3 id="companyInviteTitle">Invite an operator</h3>
+            <label for="inviteUsername">Staff username</label>
+            <input id="inviteUsername" pattern="[a-z0-9][a-z0-9._\-]{0,63}" maxlength="64" autocomplete="off" autocapitalize="none" required>
+            <fieldset id="companyInviteQueues" class="company-queue-list">
+              <legend>Queues this operator can access</legend>
+              <div id="companyInviteOptions"></div>
+            </fieldset>
+            <button class="button button-primary" type="submit">Create invitation</button>
+            <p id="companyInviteStatus" class="service-notice" role="status" hidden></p>
+            <div id="companyInviteLink" class="field-pair" hidden>
+              <label for="inviteLink">Private invitation link</label>
+              <input id="inviteLink" readonly>
+              <p id="inviteLinkHint" class="assist"></p>
+              <button id="copyInvite" class="button button-secondary" type="button">Copy invitation</button>
+            </div>
+          </form>
+        </div>
+        <p id="companyStatus" class="service-notice" role="status" hidden></p>
+      </details>
+      <dialog id="intakeDialog" class="share-dialog" aria-labelledby="intakeDialogTitle">
+        <form id="intakeForm" class="field-pair">
+          <h2 id="intakeDialogTitle">Close intake</h2>
+          <p id="intakeDialogDescription"></p>
+          <label for="intakeMessage">Message for visitors (optional)</label>
+          <input id="intakeMessage" maxlength="160" placeholder="For example, booking opens tomorrow at 9 am">
+          <p class="message message-error" id="intakeError" role="alert"></p>
+          <div class="action-row">
+            <button class="button button-primary" id="confirmIntake">Close intake</button>
+            <button class="button button-text" type="button" data-close-staff-dialog>Keep current status</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="reissueDialog" class="share-dialog" aria-labelledby="reissueTitle">
+        <form id="reissueForm" class="field-pair">
+          <h2 id="reissueTitle">Replace tracking link</h2>
+          <p>The old link will stop working. The ticket number and place in line stay the same.</p>
+          <label class="staff-checkbox"><input id="verifyClaim" type="checkbox" required> I verified the visitor’s claim using this venue’s procedure.</label>
+          <p class="message message-error" id="reissueError" role="alert"></p>
+          <div class="action-row">
+            <button class="button button-primary" id="confirmReissue">Replace link</button>
+            <button class="button button-text" type="button" data-close-staff-dialog>Cancel</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="transferDialog" class="share-dialog" aria-labelledby="transferTitle">
+        <form id="transferForm" class="field-pair">
+          <h2 id="transferTitle">Transfer ticket</h2>
+          <p id="transferDescription"></p>
+          <label for="transferTarget">Destination counter</label>
+          <select id="transferTarget" required></select>
+          <p class="message message-error" id="transferError" role="alert"></p>
+          <div class="action-row">
+            <button class="button button-primary" id="confirmTransfer">Transfer ticket</button>
+            <button class="button button-text" type="button" data-close-staff-dialog>Cancel</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="shareDialog" class="share-dialog" aria-labelledby="shareTitle">
-        <div class="queue-heading">
-          <h2 id="shareTitle">Share ticket</h2>
+        <div class="share-toolbar">
           <form method="dialog"><button class="button button-text" autofocus>Close</button></form>
         </div>
-        <p id="shareDescription"></p>
-        <div class="qr-face" id="shareQr"></div>
+        <article class="share-paper">
+          <p id="shareLocation" class="share-location"></p>
+          <h2 id="shareTitle"><span id="shareTitleText">Share ticket</span> <strong id="shareNumber" class="queue-number" hidden></strong></h2>
+          <p id="shareService"></p>
+          <p id="shareDescription"></p>
+          <div class="qr-face" id="shareQr"></div>
+          <p id="shareExpiry" hidden></p>
+        </article>
         <p id="shareStatus" role="status"></p>
         <div class="action-row">
           <button class="button button-secondary" id="copyShare">Copy link</button>
           <a class="button button-text button-link" id="shareLink" target="_blank" rel="noopener">Open link</a>
-          <button class="button button-text" id="printShare">Print QR</button>
+          <button class="button button-text" id="printShare" disabled>Print</button>
         </div>
       </dialog>
       <dialog id="pauseDialog" class="share-dialog" aria-labelledby="pauseTitle">

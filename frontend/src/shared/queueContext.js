@@ -10,6 +10,20 @@ export function queueUrl(path, queue = selectedQueue()) {
   return url
 }
 
+export function updateNavigation(queue = selectedQueue()) {
+  for (const [id, path] of [['visitorNav', '/'], ['publicDisplay', '/display'], ['staffNav', '/staff']]) {
+    const link = document.getElementById(id)
+    const url = queueUrl(path, queue)
+    if (path === location.pathname) {
+      if (readJoinCode().code && queue === selectedQueue()) url.hash = location.hash
+      link.setAttribute('aria-current', 'page')
+    } else if (path === '/' && location.pathname === '/ticket') {
+      link.setAttribute('aria-current', 'location')
+    }
+    link.href = url
+  }
+}
+
 export function joinUrl(queue, code) {
   const url = queueUrl('/', queue)
   if (code) url.hash = new URLSearchParams({ join: code }).toString()

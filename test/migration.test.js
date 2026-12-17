@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import { openRepository } from '../backend/repositories/tickets.js'
+import { schemaVersion } from '../backend/database/migrate.js'
 import { createQueue } from '../backend/services/queue.js'
 
 for (const version of [0, 1]) {
@@ -40,7 +41,7 @@ for (const version of [0, 1]) {
       repo.close()
     }
     const check = new DatabaseSync(file)
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 3)
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, schemaVersion)
     assert.equal(check.prepare('SELECT status FROM tickets WHERE id=1').get().status, 'closed')
     check.close()
   })
@@ -72,5 +73,34 @@ test('upgrade schema version 2 with a live counter and private ticket', t => {
     queue.transition(1, 'arrive')
     queue.transition(1, 'completed')
     assert.equal(queue.recover(key).status, 'completed')
+  } finally { repo.close() }
+})
+
+test('upgrade schema version 3 while keeping walk-in tracking and intake open', t => {
+  const dir = mkdtempSync(tmpdir() + '/queue-operations-migration-')
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = dir + '/legacy.sqlite'
+  const key = randomBytes(32).toString('hex')
+  const hash = createHash('sha256').update(key).digest('hex')
+  const legacy = new DatabaseSync(file)
+  try {
+    for (const name of ['001-tickets.sql', '002-ticket-lifecycle.sql', '003-pilot-queues.sql']) {
+      legacy.exec(readFileSync(new URL('../backend/database/migrations/' + name, import.meta.url), 'utf8'))
+    }
+    legacy.exec('PRAGMA user_version=3')
+    legacy.prepare(`INSERT INTO tickets (request_hash,source,queueId,position,number,shareable)
+      VALUES (?,'walk-in','main',1,1,1)`).run(hash)
+  } finally { legacy.close() }
+
+  const repo = openRepository(file)
+  try {
+    const queue = createQueue(repo)
+    const ticket = queue.recover(key)
+    assert.equal(ticket.status, 'waiting')
+    assert.equal(queue.dashboard().waiting[0].trackingVersion, 0)
+    assert.deepEqual(queue.display().intake, { state: 'open', capacity: null, full: false, message: '', revision: 0 })
+    const replacement = randomBytes(32).toString('hex')
+    assert.equal(queue.reissueWalkIn(ticket.id, replacement, 0, 'main', 'migration-test').id, ticket.id)
+    assert.deepEqual(queue.recover(replacement), ticket)
   } finally { repo.close() }
 })

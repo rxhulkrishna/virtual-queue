@@ -4,8 +4,10 @@ import { renderWaitingList } from '../components/waitingList.js'
 import { mountArrivalScanner } from '../components/arrivals.js'
 import { formatTime, label, token } from '../shared/tickets.js'
 import { $, show, run, poll, setTicketState } from '../shared/ui.js'
-import { displayUrl, queueTitle, queueUrl, selectedQueue } from '../shared/queueContext.js'
+import { displayUrl, queueTitle, selectedQueue, updateNavigation } from '../shared/queueContext.js'
 import { mountStaffTools } from './staffTools.js'
+import { mountStaffOperations } from './staffOperations.js'
+import { mountCompanySetup, mountStaffActivation } from './companySetup.js'
 
 const ACTIONS = [
   ['arrive', 'arrive', 'Arrival recorded for'],
@@ -25,9 +27,6 @@ function updateOptions(select, choices, selected, text) {
 }
 
 export function mountStaff() {
-  $('switch').href = queueUrl('/')
-  show('switch', 'Visitor view')
-
   function showSignIn(message = '') {
     for (const id of ['desk', 'staffOperations', 'staffTools', 'out', 'staffNotice']) $(id).hidden = true
     $('login').hidden = false
@@ -36,6 +35,16 @@ export function mountStaff() {
     show('connection', message)
     $('key').focus()
   }
+
+  const invitation = new URLSearchParams(location.hash.slice(1)).get('invite')
+  window.addEventListener('hashchange', () => {
+    if (new URLSearchParams(location.hash.slice(1)).has('invite') || !$('staffActivation').hidden) location.reload()
+  })
+  if (invitation !== null) mountStaffActivation(invitation, username => {
+    show('staffTitle', 'Staff dashboard')
+    showSignIn('Staff account activated. Sign in to continue.')
+    $('username').value = username
+  })
 
   $('login').onsubmit = event => {
     event.preventDefault()
@@ -52,16 +61,18 @@ export function mountStaff() {
       for (const id of ['desk', 'staffOperations', 'staffTools', 'out']) $(id).hidden = false
       show('connection', '')
       $('staffTitle').focus()
-      mountDashboard(staffKey, session.queues, dashboard, showSignIn, Boolean(session.token))
+      mountDashboard(staffKey, session.queues, dashboard, showSignIn, session)
     })
   }
 }
 
-function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSession) {
+function mountDashboard(staffKey, queues, initialData, showSignIn, session) {
   const renderStats = mountQueueStats('staffStats', 'total')
   let queue = initialData.queue
   let counter = initialData.counter
   let head, headNumber, activeVisit, snapshot
+  let lastChecked
+  let savedRefreshPending = false
   let queueReady = false
   let scopeVersion = 0
   let metricsVersion = 0
@@ -89,6 +100,8 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     stopPoll?.()
     scanner.reset()
     tools.reset()
+    operations.reset(true)
+    resetCompany?.()
     showSignIn(message)
   }
 
@@ -115,6 +128,11 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     }
   }
 
+  const resetCompany = session.adminCompany ? mountCompanySetup(staffKey, withStaffRequest, async () => {
+    const profile = await api.profile(staffKey)
+    updateOptions($('staffQueue'), profile.queues, queue, item => queueTitle(item.label, item.location))
+  }) : null
+
   async function refreshTotals() {
     const epoch = scopeVersion
     const request = ++metricsVersion
@@ -133,11 +151,36 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   }
 
   const tools = mountStaffTools({
+    getQueue: () => snapshot,
     issueJoinCode: () => withStaffRequest(async () => {
       const result = await api.joinCode(staffKey, queue)
       return { ...result, queue }
     }),
     refreshTotals
+  })
+
+  const operations = mountStaffOperations({
+    saveIntake: details => withStaffRequest(async () => {
+      const result = await api.intake(staffKey, { queue, ...details })
+      const receipts = { close: 'Intake closed.', end: 'Service ended.', open: 'Intake opened.', capacity: 'Waiting capacity saved.' }
+      show('receipt', receipts[details.action])
+      await refreshAfterSave()
+      return result
+    }),
+    reissueWalkIn: details => withStaffRequest(async () => {
+      const result = await api.reissueWalkIn(staffKey, { queue, ...details })
+      tools.setHandoff(result, details.key, queue)
+      show('receipt', 'Tracking link replaced for ' + label(result.number) + '.')
+      await refreshAfterSave()
+      return result
+    }),
+    transferVisit: details => withStaffRequest(async () => {
+      const result = await api.transfer(staffKey, { queue, ...details })
+      const destination = snapshot?.counters.find(item => item.id === result.counter)?.label || result.counter
+      show('receipt', 'Transferred ' + label(result.number) + ' to ' + destination + '.')
+      await refreshAfterSave()
+      return result
+    })
   })
 
   const scanner = mountArrivalScanner(async code => {
@@ -155,6 +198,9 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     const paused = Boolean(snapshot?.paused)
     const counterPaused = Boolean(chosenCounter()?.paused)
     const counterBusy = chosenCounter()?.busy && !activeVisit
+    const intake = snapshot?.intake
+    const serviceEnded = intake?.state === 'ended'
+    const canAdmit = !paused && (!intake || (intake.state === 'open' && !intake.full))
     $('activeVisit').hidden = !activeVisit
     $('emptyCounter').hidden = Boolean(activeVisit)
     $('staffArrival').hidden = !called || !queueReady
@@ -162,6 +208,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     $('arrive').hidden = !called
     $('complete').hidden = !arrived
     $('recall').hidden = !called
+    $('recallHint').hidden = !called || activeVisit?.recalledAt != null
     $('missed').hidden = !called
     $('arrive').disabled = !queueReady
     $('complete').disabled = !queueReady
@@ -170,9 +217,16 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     $('missed').disabled = !queueReady || !activeVisit?.canMarkMissed
     $('pauseQueue').disabled = !queueReady
     $('pauseCounter').disabled = !queueReady
-    $('makeJoinCode').disabled = !queueReady
+    const joinCode = $('makeJoinCode')
+    joinCode.disabled = !queueReady || serviceEnded
+    const controlledEntry = Boolean(snapshot?.joinCodeRequired)
+    joinCode.classList.toggle('button-primary', controlledEntry)
+    joinCode.classList.toggle('button-secondary', !controlledEntry)
+    const entryActions = $(controlledEntry ? 'staffQuickActions' : 'entrySignActions')
+    if (joinCode.parentElement !== entryActions) entryActions.prepend(joinCode)
+    tools.updatePreview(queueReady ? snapshot : undefined)
     const pendingWalkIn = Boolean(sessionStorage.getItem(storageKey('walkIn')))
-    $('add').disabled = !snapshot || (paused && !pendingWalkIn)
+    $('add').disabled = !snapshot || (!canAdmit && !pendingWalkIn)
     $('staffCounter').disabled = activeRequest || !queueReady
     $('assistForm').hidden = !head
     const assist = snapshot?.waiting.find(item => String(item.id) === $('assistTicket').value)
@@ -181,19 +235,30 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     show('pauseQueue', paused ? 'Resume queue' : 'Pause queue')
     show('pauseCounter', counterPaused ? 'Resume counter' : 'Pause counter')
     show('call', head ? 'Call next · ' + label(headNumber) : 'Call next')
-    $('call').disabled = !queueReady || !head || Boolean(activeVisit) || paused || counterPaused || Boolean(counterBusy)
+    $('call').disabled = !queueReady || !head || Boolean(activeVisit) || paused || counterPaused || Boolean(counterBusy) || serviceEnded
     let hint = ''
     if (paused || counterPaused) hint = paused ? 'New calls are paused for this queue.' : 'New calls are paused at this counter.'
     else if (counterBusy) hint = 'This counter is serving someone from another queue.'
     else if (activeVisit && head) hint = 'Resolve the active ticket before calling the next person.'
     show('callHint', hint)
-    show('counterInstruction', head ? 'Call the next person when you’re ready.' : 'Add a walk-in or wait for a visitor to join.')
+    show('emptyCounterTitle', serviceEnded ? 'Service ended' : counterBusy ? 'Counter in use' : counterPaused ? 'Counter paused'
+      : head ? 'Ready for the next visitor' : 'No active ticket')
+    show('counterInstruction', serviceEnded ? 'Open intake when you’re ready to serve again.'
+      : counterBusy ? 'Choose another counter to serve this queue.'
+      : counterPaused ? 'Resume this counter to call waiting tickets.'
+        : head ? 'Call the next person from the waiting list.'
+          : intake?.state === 'draining' ? 'Finish any remaining visits at other counters before ending service.'
+            : 'Add a walk-in or wait for a visitor to join.')
 
-    const notice = paused
+    const notice = serviceEnded ? 'Service ended. Open intake to take new tickets.'
+      : intake?.state === 'draining' ? 'Intake closed. Waiting tickets and active visits can still be served.'
+      : paused
       ? 'Queue paused. ' + (snapshot.message || 'Active visits can still finish.')
-      : counterPaused ? 'This counter is paused. You can still finish its active visit.' : ''
+      : counterPaused ? 'This counter is paused. You can still finish its active visit.'
+        : intake?.full ? 'The waiting list is full. New tickets resume when space opens.' : ''
     show('staffNotice', notice)
     $('staffNotice').hidden = !notice
+    operations.render(snapshot, queueReady)
     if (!activeVisit) {
       setTicketState($('activeVisit'), '')
       return
@@ -212,16 +277,19 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   function render(data) {
     snapshot = data
     queueReady = true
+    lastChecked = formatTime(Date.now() / 1000)
+    savedRefreshPending = false
     counter = data.counter
     head = data.waiting[0]?.id
     headNumber = data.waiting[0]?.number ?? head
     if (activeVisit?.id !== data.active?.id || activeVisit?.recalledAt !== data.active?.recalledAt) scanner.reset()
     activeVisit = data.active
+    tools.updateHandoff(data)
     show('staffQueueName', queueTitle(data.label, data.location))
     show('counterTitle', chosenCounter() ? 'At ' + chosenCounter().label : 'At the counter')
     show('joinPolicy', data.joinCodeRequired
-      ? 'Visitors need the current join QR or staff assistance.'
-      : 'The public display has a reusable join QR. Create a time-limited QR for temporary use.')
+      ? 'Visitors need a temporary join QR or staff assistance. The QR expires after five minutes. A new one replaces the previous code.'
+      : 'Print a reusable sign for this queue. A temporary sign expires after five minutes.')
     updateOptions($('staffCounter'), data.counters, counter, item => item.label + (item.paused ? ' (paused)' : item.active ? ' (serving ' + label(item.active) + ')' : item.busy ? ' (in use)' : ''))
     const previous = $('assistTicket').value
     const assistedId = data.waiting.find(item => String(item.id) === previous)?.id || data.waiting[0]?.id
@@ -236,6 +304,12 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     renderControls()
   }
 
+  function showRefreshStatus() {
+    const message = savedRefreshPending ? 'Saved. Refreshing the waiting list…'
+      : 'Reconnecting to the queue…'
+    show('connection', lastChecked ? message + ' Last checked at ' + lastChecked + '.' : message)
+  }
+
   async function refreshAfterSave() {
     try {
       const { data, epoch } = await load()
@@ -245,14 +319,14 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
       void refreshTotals()
     } catch (error) {
       if (sessionError(error)) return
+      savedRefreshPending = true
       pauseQueueControls()
-      show('connection', 'Saved. Refreshing the waiting list…')
+      showRefreshStatus()
     }
   }
 
   function updateLinks() {
-    $('switch').href = queueUrl('/', queue)
-    $('publicDisplay').href = displayUrl(queue)
+    updateNavigation(queue)
     $('openDisplay').href = displayUrl(queue)
   }
 
@@ -261,12 +335,15 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     const previous = scope()
     queueReady = false
     snapshot = undefined
+    lastChecked = undefined
+    savedRefreshPending = false
     head = undefined
     activeVisit = undefined
     queue = nextQueue
     counter = nextCounter
     const epoch = ++scopeVersion
     tools.reset()
+    operations.reset()
     show('receipt', '')
     show('connection', 'Loading selected queue and counter…')
     for (const id of ['shiftCompleted', 'shiftMissed', 'shiftInterventions']) show(id, '—')
@@ -299,20 +376,23 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   $('staffCounter').onchange = () => switchScope(queue, $('staffCounter').value)
   $('assistTicket').onchange = renderControls
   $('out').onclick = () => run($('out'), () => withStaffRequest(async () => {
-    if (hasServerSession) await api.signOut(staffKey)
+    if (session.token) await api.signOut(staffKey)
     stopSession()
   }))
 
-  $('add').onclick = () => run($('add'), () => withStaffRequest(async () => {
-    const storage = storageKey('walkIn')
-    const key = sessionStorage.getItem(storage) || token()
-    sessionStorage.setItem(storage, key)
-    const data = await api.walkIn(staffKey, key, queue)
-    sessionStorage.removeItem(storage)
-    show('receipt', 'Walk-in added. Give the visitor ' + label(data.number ?? data.id) + '.')
-    tools.setHandoff(data.number ?? data.id, key, queue)
-    await refreshAfterSave()
-  }))
+  $('add').onclick = async () => {
+    await run($('add'), () => withStaffRequest(async () => {
+      const storage = storageKey('walkIn')
+      const key = sessionStorage.getItem(storage) || token()
+      sessionStorage.setItem(storage, key)
+      const data = await api.walkIn(staffKey, key, queue)
+      sessionStorage.removeItem(storage)
+      show('receipt', 'Walk-in added. Give the visitor ' + label(data.number ?? data.id) + '.')
+      if (data.trackingVersion === 0) tools.setHandoff(data, key, queue)
+      await refreshAfterSave()
+    }))
+    if (!signedOut) renderControls()
+  }
 
   function focusAfterAction(button, next) {
     if (document.activeElement !== document.body) return
@@ -418,5 +498,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   }, error => {
     if (error.scopeVersion !== scopeVersion || sessionError(error)) return true
     pauseQueueControls()
+    showRefreshStatus()
+    return true
   })
 }

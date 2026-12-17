@@ -10,7 +10,7 @@ Implemented locally. Arrival, completion and missed-turn outcomes keep past tick
 | --- | --- | --- | --- |
 | Serve a visitor | Show one active ticket on the dashboard with **Mark arrived** and **Complete**. Show the visitor the next action and a final receipt. | Persist the active call, arrival and completion times. Enforce one active ticket per counter in a transaction. | Call A001, arrive twice, complete, then call A002. A001 reopens as complete. Retrying an old action leaves A002 untouched. |
 | Handle missed turns | Show the return deadline, **Recall**, **Mark missed** and a confirmed staff cancellation. Explain the outcome on the private ticket. | Use a database deadline and enforce valid transitions. Record distinct missed and cancelled outcomes. | Race arrival against marking missed. Exactly one outcome wins, even after restart. A recall keeps the same ticket. |
-| Recover without rejoining | Separate **Reopen my ticket** from **Join again**. Show invalid or expired links once, with a staff help option. Show when live information was last updated during outages. | Use read-only recovery for known tickets. Keep the original join key for uncertain submissions. Return distinct permanent and retryable errors. | Reopening an expired link creates no ticket. Dropping the join response and retrying produces one ticket. |
+| Recover without rejoining | Separate **Reopen my ticket** from **Join again**. Show invalid or expired links with staff-assisted guidance. Put the last successful check above the private ticket during outages. | Use read-only recovery for known tickets. Keep the original join key for uncertain submissions. Honor private receipts until expiry even when the queue is retired. | Reopening an expired link creates no ticket. Dropping the join response and retrying produces one ticket. Retiring a queue preserves private receipt recovery until expiry. |
 
 For local testing, the return window defaults to three minutes. One recall starts a fresh window. Staff decide whether to record a late arrival or mark the turn missed once the window ends. Confirm those settings and procedures with counter staff before a pilot.
 
@@ -31,17 +31,22 @@ Implemented for a single local host. Browser checks used a simulated camera feed
 
 ## Product model for multiple companies
 
-The local pilot uses company, location, queue and counter configuration. Cross-company access checks run against local fixtures. Managed PostgreSQL hosting, staffed transfers and self-service company onboarding are future release work.
+The local pilot supports company, location, queue and counter configuration. Designated company admins can create queues and invite scoped operators. Staff can transfer an active visit between counters that serve the same queue. Cross-company access checks run against local fixtures.
 
 - **Company → location → service queue.** Each company owns its locations, staff memberships and operating settings. Each location owns the queues and counters used on site. A ticket joins a named queue before it is assigned to any counter.
-- **Queues and counters are separate.** Start with a shared FIFO queue feeding two equivalent counters. Add separate queues when services differ, and map each counter to the services it can handle. Choose the first eligible ticket in queue order. Make transfer an explicit staff action with an audit trail and a documented place-in-line policy.
+- **Queues and counters are separate.** A service queue can feed more than one eligible counter. **Transfer ticket** moves an active visit directly to an available counter that serves the same queue and records the transfer. It preserves the public ticket number and private link.
 - **Enforce company and location scope.** Give company admins and counter staff separate permissions. Check membership and location access on the server for every staff read and write. Keep internal IDs globally unique and scope short public numbers to a location or queue. Test that Company A cannot read or mutate Company B's tickets, even with known IDs.
-- **Deploy for multiple customers.** Before shared hosting, move to PostgreSQL, with tenant-scoped constraints, transactions and authorization. Consider row-level security as an additional safeguard. Give company admins self-service setup for locations, queues, counters, staff invitations and printable QR signage after validating the internal setup workflow.
-- **Order of delivery.** Ship one-location walk-in sharing and join QR first. Add the arrival scan and second counter next. Complete tenant isolation and staff authorization before hosting more than one company. Keep service routing, transfers and self-service setup behind those milestones.
+- **Deploy for multiple customers.** Before shared hosting, move to PostgreSQL with tenant-scoped constraints, transactions and authorization. Shared hosting, public company registration, admin lifecycle and management of existing staff accounts require additional work.
 
 ## P2 · Extend after observation
 
-- **Optional location check.** Enable only for venues that need it, at join only. Discard raw coordinates and verify that denied permission still leads to staff assistance.
-- **Wait estimates.** Once completed visits provide enough timing data, compare a predicted range with observed waits. Fall back to the number ahead when estimates are unreliable.
-- **Call alerts.** If visitors miss turns with the page closed, trial opt-in notifications with a generic message and a clear opt-out. Keep the public board and verbal calls available.
-- **Release readiness.** Run API and browser tests in CI, verify a clean installation and migration with synthetic fixtures, and tag a reproducible release.
+| Workflow | Local implementation | Remaining verification |
+| --- | --- | --- |
+| Entry capacity and service hours | Set a waiting limit, close intake, serve existing tickets, end service and reopen. Concurrent joins and retries use the database state. | Rehearse closing and reopening with operators. |
+| Walk-in recovery and paper handoff | Replace an open walk-in link after checking the visitor's claim. Print separate ticket slips and entry signs. | Confirm the venue's claim procedure and scan physical printouts. |
+| Navigation and counter screens | Use an understated header with a visible current view. Align staff selectors, clarify Recall and temporary entry, and give the lobby board larger calls and a stable QR area. | Review lobby legibility from the intended viewing distance. |
+| Service counters and company setup | Transfer an active ticket to an eligible counter. A configured company admin can provision service queues and invite an operator to selected queues. | Rehearse with a second company before considering managed hosting. |
+| Optional location check | Ask for location only on a fresh join to a configured queue. Keep walk-in and recovery paths available. | Test actual phones, reported accuracy and permission choices at the venue. |
+| Wait estimates | Show an approximate range when recent completed visits and available counters support it. Otherwise show how many people are ahead. | Compare the range against observed venue waits. |
+| Call alerts | Offer opt-in browser alerts and Web Push with configured credentials. Verified the subscription flow and encrypted provider requests with simulated components. | Verify a real provider delivers to closed tabs on supported devices. |
+| Release readiness | Configure GitHub Actions to run migrations, API tests and Chromium workflows. | Run the workflow on GitHub and rehearse phone-reachable HTTPS. |
