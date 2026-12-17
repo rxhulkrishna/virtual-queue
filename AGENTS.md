@@ -31,6 +31,10 @@
 - Keep an accessible staff-assisted route for people without a working phone, camera, or location reading. Location is checked only at join when the venue enables it. Avoid retaining raw coordinates.
 - Test the risks introduced by the change, including duplicate joins, simultaneous calls, and ticket recovery when relevant. Record what was verified and any limitations.
 
+## Commits
+
+- Use the [Conventional Commits format](CONTRIBUTING.md#commit-messages) for new commits. Use the scope for the affected area when it helps.
+
 ## Contest evidence
 
 - Record the actual model and reasoning effort used for meaningful work when available, why they fit, the human decision, and the commit or verification result.
