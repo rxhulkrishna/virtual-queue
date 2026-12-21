@@ -1,13 +1,11 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto'
-import { checkJoinLocation } from './geolocation.js'
-import { readPushSubscription } from './push.js'
-import { waitEstimate } from './wait-estimate.js'
 
 const RECEIPT_SECONDS = 86400
 const JOIN_CODE_SECONDS = 300
 const MAIN = 'main'
 const ticketNumber = ({ id, number }) => ({ id, number })
 const hash = value => createHash('sha256').update(value).digest('hex')
+
 const INTAKE_STATES = { close: 'draining', end: 'ended', open: 'open' }
 
 function intakeStatus(queue, waiting) {
@@ -20,9 +18,9 @@ export class TicketExpired extends Error {}
 export class QueueChanged extends Error {}
 export class JoinCodeRequired extends Error {}
 
-export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pushPublicKey = null) {
-  function getQueue(id, options) {
-    const queue = repo.queue(id, options)
+export function createQueue(repo, returnSeconds = 180) {
+  function getQueue(id) {
+    const queue = repo.queue(id)
     if (!queue) throw new TicketUnavailable('Queue unavailable.')
     return queue
   }
@@ -34,10 +32,15 @@ export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pu
     return counter
   }
 
+  function validJoinCode(queue, code, now) {
+    return typeof code === 'string' && /^[a-f0-9]{32}$/.test(code) &&
+      queue.joinCodeExpiresAt > now && hash(code) === queue.joinCodeHash
+  }
+
   function checkJoinCode(queue, code, now) {
     if (!queue.joinCodeRequired && code === undefined) return
     if (code === undefined) throw new JoinCodeRequired('Scan the current join QR or ask staff for help.')
-    if (hash(code) !== queue.joinCodeHash || queue.joinCodeExpiresAt <= now) {
+    if (!validJoinCode(queue, code, now)) {
       throw new QueueChanged('This join code is no longer valid. Scan the current join QR or ask staff for help.')
     }
   }
@@ -51,19 +54,14 @@ export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pu
     requireShareable(ticket, now)
     const { id, number, status, returnBy, resolvedAt, queueId, position, deferredAt } = ticket
     const waiting = status === 'waiting'
-    const queue = getQueue(queueId, { includeDisabled: true })
-    const ahead = waiting ? repo.ahead(queueId, position) : 0
-    const pushKey = waiting || status === 'called' ? pushPublicKey : null
+    const queue = getQueue(queueId)
     const counter = repo.namedCounter(ticket.counterId)
     const arrival = status === 'called' ? repo.arrivalByTicket(id) : null
     return {
       id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label,
       paused: Boolean(queue.paused), message: queue.pauseMessage,
       returnElapsed: status === 'called' && now >= returnBy,
-      ahead,
-      waitEstimate: waiting ? waitEstimate(repo, queue, ahead, now) : null,
-      pushPublicKey: pushKey,
-      pushSubscribed: Boolean(pushKey && repo.hasPushSubscription(id, now)),
+      ahead: waiting ? repo.ahead(queueId, position) : 0,
       deferAhead: waiting ? repo.count(queueId) - 1 : 0,
       canDefer: waiting && deferredAt === null,
       canLeave: waiting,
@@ -74,7 +72,7 @@ export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pu
     }
   }
 
-  function createTicket(key, source, queueId, joinCode, location) {
+  function createTicket(key, source, queueId, joinCode) {
     const keyHash = hash(key)
     let ticket = repo.find(keyHash)
     const now = repo.now()
@@ -87,19 +85,12 @@ export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pu
       if (queue.waitingCapacity !== null && repo.count(queueId) >= queue.waitingCapacity) {
         throw new QueueChanged('The waiting line is full. Try again when a place opens or ask staff for help.')
       }
-      if (repo.trackingKey(keyHash)) throw new TicketUnavailable()
-      if (source === 'visitor') {
-        checkJoinCode(queue, joinCode, now)
-        const geofence = geofences.get(queueId)
-        if (geofence) checkJoinLocation(geofence, location)
-      }
-      repo.insert(keyHash, source, queueId)
+      if (source === 'visitor') checkJoinCode(queue, joinCode, now)
+      repo.insert(keyHash, source, queueId, now)
       ticket = repo.find(keyHash)
       if (source === 'walk-in') repo.event(queueId, 'intervention', now)
     }
-    return source === 'walk-in'
-      ? { ...ticketNumber(ticket), trackingVersion: ticket.trackingVersion }
-      : ticketView(ticket, now)
+    return source === 'walk-in' ? ticketNumber(ticket) : ticketView(ticket, now)
   }
 
   function issueArrival(ticket, counter, now) {
@@ -110,7 +101,6 @@ export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pu
       code = String(randomInt(100_000_000)).padStart(8, '0')
     } while (code === previous || repo.hasArrivalCode(code))
     repo.issueArrival(ticket, counter, code, now + returnSeconds)
-    if (pushPublicKey) repo.schedulePush(ticket, now, now + returnSeconds)
   }
 
   function changeWaiting(ticket, action, now, assisted) {
@@ -136,14 +126,14 @@ export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pu
       getQueue(queueId)
       return { count: repo.count(queueId), current: repo.calls(queueId)[0]?.id ?? null }
     }),
-    display: (queueId = MAIN) => repo.read(() => {
+    display: (queueId = MAIN, joinCode) => repo.read(() => {
       const queue = getQueue(queueId)
       const { label, location, paused, pauseMessage, joinCodeRequired } = queue
       const count = repo.count(queueId)
       return {
         queue: queueId, label, location, count, paused: Boolean(paused), intake: intakeStatus(queue, count),
         message: pauseMessage, calls: repo.calls(queueId), joinCodeRequired: Boolean(joinCodeRequired),
-        geolocationRequired: geofences.has(queueId)
+        ...(joinCode !== undefined && { joinCodeValid: validJoinCode(queue, joinCode, repo.now()) })
       }
     }),
     dashboard: (queueId = MAIN, counterSlug) => repo.read(() => {
@@ -151,74 +141,33 @@ export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pu
       const { label, location, paused, pauseMessage, joinCodeRequired } = queue
       const counter = getCounter(queueId, counterSlug)
       const ticket = repo.active(queueId, counter.id)
+      const serverTime = repo.now()
       let active = null
       if (ticket) {
         const { id, number, source, status, calledAt, returnBy, recalledAt, arrivedAt, resolvedAt } = ticket
         active = { id, number, source, status, calledAt, returnBy, recalledAt, arrivedAt, resolvedAt,
-          canMarkMissed: status === 'called' && repo.now() >= returnBy }
-        if (source === 'walk-in') active.trackingVersion = ticket.trackingVersion
+          canMarkMissed: status === 'called' && serverTime >= returnBy }
       }
-      const waiting = repo.waiting(queueId)
+      const waiting = repo.waiting(queueId).map(({ deferredAt, ...row }) => ({ ...row, canDefer: deferredAt === null }))
       return {
-        current: ticket?.number ?? null, active, waiting, intake: intakeStatus(queue, waiting.length),
+        current: ticket?.number ?? null, active, serverTime, waiting, intake: intakeStatus(queue, waiting.length),
         queue: queueId, label, location, paused: Boolean(paused), message: pauseMessage, joinCodeRequired: Boolean(joinCodeRequired),
         counter: counter.slug,
         counters: repo.counters(queueId).map(c => ({
-          id: c.slug, label: c.label, paused: Boolean(c.paused), active: c.active, busy: Boolean(c.busy)
+          id: c.slug, label: c.label, paused: Boolean(c.paused), active: c.active, status: c.status, busy: Boolean(c.busy)
         }))
       }
     }),
-    join: (key, queue = MAIN, joinCode, location) => repo.write(() => createTicket(key, 'visitor', queue, joinCode, location)),
-    recover: key => repo.read(() => ticketView(repo.findTracking(hash(key)))),
-    setPushSubscription: (key, subscription) => repo.write(() => {
-      const ticket = repo.findTracking(hash(key))
-      const now = repo.now()
-      requireShareable(ticket, now)
-      if (subscription === null) {
-        repo.removePushSubscription(ticket.id)
-        return { pushSubscribed: false }
-      }
-      if (!pushPublicKey || !['waiting', 'called'].includes(ticket.status)) {
-        throw new QueueChanged('Call alerts are unavailable for this ticket.')
-      }
-      const changed = repo.savePushSubscription(ticket.id, readPushSubscription(subscription, now), now)
-      if (changed && ticket.status === 'called' && ticket.returnBy > now) {
-        repo.schedulePush(ticket.id, now, ticket.returnBy)
-      }
-      return { pushSubscribed: true }
-    }),
+    join: (key, queue = MAIN, joinCode) => repo.write(() => createTicket(key, 'visitor', queue, joinCode)),
+    recover: key => repo.read(() => ticketView(repo.find(hash(key)))),
     visitorAction: (key, action) => repo.write(() => {
-      const ticket = repo.findTracking(hash(key))
+      const ticket = repo.find(hash(key))
       const now = repo.now()
       requireShareable(ticket, now)
       changeWaiting(ticket, action, now, false)
       return ticketView(repo.visit(ticket.id), now)
     }),
     walkIn: (key, queue = MAIN) => repo.write(() => createTicket(key, 'walk-in', queue)),
-    reissueWalkIn(id, key, trackingVersion, queueId, operator) {
-      return repo.write(() => {
-        getQueue(queueId)
-        const visit = repo.visit(id)
-        if (visit?.queueId !== queueId || visit.source !== 'walk-in') throw new TicketUnavailable()
-
-        const keyHash = hash(key)
-        const existing = repo.trackingKey(keyHash)
-        if (existing?.ticketId === id && existing.version === trackingVersion + 1 && existing.version === visit.trackingVersion) {
-          return { ...ticketNumber(visit), trackingVersion: visit.trackingVersion }
-        }
-        if (visit.trackingVersion !== trackingVersion) throw new QueueChanged('This tracking link changed. Refresh and verify the claim again.')
-        if (!['waiting', 'called', 'arrived'].includes(visit.status)) {
-          throw new QueueChanged('Tracking links can only be replaced while the visit is open.')
-        }
-        if (existing || repo.find(keyHash)) throw new QueueChanged('Use a new tracking key for this replacement.')
-
-        const replacement = trackingVersion + 1
-        const now = repo.now()
-        repo.replaceTrackingKey(id, keyHash, replacement, now, operator)
-        repo.event(queueId, 'intervention', now)
-        return { ...ticketNumber(visit), trackingVersion: replacement }
-      })
-    },
     changeIntake(queueId, { revision, action, capacity, message }) {
       return repo.write(() => {
         const queue = getQueue(queueId)
@@ -271,31 +220,30 @@ export function createQueue(repo, returnSeconds = 180, geofences = new Map(), pu
         return ticketNumber(repo.visit(id))
       })
     },
-    transfer(id, queueId, sourceSlug, targetSlug, requestId, operator) {
+    transfer(id, queueId, fromSlug, toSlug, requestId, username = null) {
       return repo.write(() => {
+        const source = getCounter(queueId, fromSlug)
+        const destination = getCounter(queueId, toSlug)
         const requestHash = hash(requestId)
-        const previous = repo.transferRequest(requestHash)
-        if (previous) {
-          if (previous.ticketId !== id || previous.queueId !== queueId ||
-              repo.namedCounter(previous.fromCounterId)?.slug !== sourceSlug ||
-              repo.namedCounter(previous.toCounterId)?.slug !== targetSlug) {
-            throw new QueueChanged('This transfer was already submitted for a different visit or counter.')
+        const request = repo.transferRequest(requestHash)
+        if (request) {
+          if (request.ticketId !== id || request.queueId !== queueId || request.fromCounterId !== source.id ||
+              request.toCounterId !== destination.id || request.username !== username) {
+            throw new QueueChanged('This request ID was already used for a different transfer.')
           }
-          return { ...ticketNumber(repo.visit(id)), counter: targetSlug }
+          return ticketNumber(repo.visit(id))
         }
-        getQueue(queueId)
-        const source = getCounter(queueId, sourceSlug)
-        const target = getCounter(queueId, targetSlug)
-        if (source.id === target.id) throw new QueueChanged('Choose a different counter.')
-        const visit = scopedVisit(id, queueId, source)
-        if (!['called', 'arrived'].includes(visit.status)) throw new QueueChanged('Only active visits can be transferred.')
-        if (target.paused || target.busy) throw new QueueChanged('Choose an available counter for this queue.')
+        const visit = repo.visit(id)
+        if (!visit || visit.queueId !== queueId) throw new TicketUnavailable('Ticket unavailable for this queue.')
+        if (visit.counterId !== source.id || !['called', 'arrived'].includes(visit.status)) {
+          throw new QueueChanged('This ticket is no longer active at the selected counter.')
+        }
+        if (source.id === destination.id) throw new QueueChanged('Choose a different counter.')
+        if (destination.paused || destination.busy) throw new QueueChanged('That counter is unavailable. Choose another counter.')
         const now = repo.now()
-        repo.transferVisit(id, target.id, visit.status === 'called' ? now + returnSeconds : visit.returnBy)
-        if (visit.status === 'called') issueArrival(id, target.id, now)
-        repo.recordTransfer(requestHash, id, queueId, source.id, target.id, now, operator)
+        repo.transfer(id, queueId, source.id, destination.id, requestHash, now, username)
         repo.event(queueId, 'intervention', now)
-        return { ...ticketNumber(visit), counter: target.slug }
+        return ticketNumber(visit)
       })
     },
     transition(id, action, queueId = MAIN, counterSlug) {

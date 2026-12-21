@@ -5,7 +5,6 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import { openRepository } from '../backend/repositories/tickets.js'
-import { schemaVersion } from '../backend/database/migrate.js'
 import { createQueue } from '../backend/services/queue.js'
 
 for (const version of [0, 1]) {
@@ -41,7 +40,7 @@ for (const version of [0, 1]) {
       repo.close()
     }
     const check = new DatabaseSync(file)
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, schemaVersion)
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 6)
     assert.equal(check.prepare('SELECT status FROM tickets WHERE id=1').get().status, 'closed')
     check.close()
   })
@@ -76,31 +75,94 @@ test('upgrade schema version 2 with a live counter and private ticket', t => {
   } finally { repo.close() }
 })
 
-test('upgrade schema version 3 while keeping walk-in tracking and intake open', t => {
-  const dir = mkdtempSync(tmpdir() + '/queue-operations-migration-')
+test('version 3 upgrade preserves undated tickets and only timestamps new joins', t => {
+  const dir = mkdtempSync(tmpdir() + '/queue-times-')
   t.after(() => rmSync(dir, { recursive: true }))
   const file = dir + '/legacy.sqlite'
   const key = randomBytes(32).toString('hex')
-  const hash = createHash('sha256').update(key).digest('hex')
   const legacy = new DatabaseSync(file)
   try {
     for (const name of ['001-tickets.sql', '002-ticket-lifecycle.sql', '003-pilot-queues.sql']) {
       legacy.exec(readFileSync(new URL('../backend/database/migrations/' + name, import.meta.url), 'utf8'))
     }
     legacy.exec('PRAGMA user_version=3')
-    legacy.prepare(`INSERT INTO tickets (request_hash,source,queueId,position,number,shareable)
-      VALUES (?,'walk-in','main',1,1,1)`).run(hash)
+    legacy.prepare(`INSERT INTO tickets (request_hash,source,queueId,position,number,shareable,deferredAt)
+      VALUES (?,'walk-in','main',1,1,1,unixepoch())`).run(createHash('sha256').update(key).digest('hex'))
   } finally { legacy.close() }
 
   const repo = openRepository(file)
   try {
     const queue = createQueue(repo)
-    const ticket = queue.recover(key)
-    assert.equal(ticket.status, 'waiting')
-    assert.equal(queue.dashboard().waiting[0].trackingVersion, 0)
-    assert.deepEqual(queue.display().intake, { state: 'open', capacity: null, full: false, message: '', revision: 0 })
-    const replacement = randomBytes(32).toString('hex')
-    assert.equal(queue.reissueWalkIn(ticket.id, replacement, 0, 'main', 'migration-test').id, ticket.id)
-    assert.deepEqual(queue.recover(replacement), ticket)
+    assert.equal(queue.walkIn(key).id, 1)
+    assert.equal(queue.recover(key).status, 'waiting')
+    const start = repo.now()
+    queue.walkIn(randomBytes(32).toString('hex'))
+    const [old, fresh] = queue.dashboard().waiting
+    assert.deepEqual(old, { id: 1, number: 1, source: 'walk-in', joinedAt: null, canDefer: false })
+    assert.ok(fresh.joinedAt >= start && fresh.joinedAt <= repo.now())
+    assert.equal(fresh.canDefer, true)
+    assert.equal(queue.metrics('main', start, repo.now() + 1).walkIns, 1)
+  } finally { repo.close() }
+})
+
+test('version 4 upgrade preserves an active visit, its QR deadline and retry history', t => {
+  const dir = mkdtempSync(tmpdir() + '/queue-transfers-')
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = dir + '/legacy.sqlite'
+  const key = randomBytes(32).toString('hex')
+  const legacy = new DatabaseSync(file)
+  const code = '12345678'
+  const deadline = Math.floor(Date.now() / 1000) + 180
+  try {
+    for (const name of ['001-tickets.sql', '002-ticket-lifecycle.sql', '003-pilot-queues.sql', '004-ticket-join-time.sql']) {
+      legacy.exec(readFileSync(new URL('../backend/database/migrations/' + name, import.meta.url), 'utf8'))
+    }
+    legacy.exec('PRAGMA user_version=4')
+    legacy.prepare(`INSERT INTO tickets (id,request_hash,source,status,calledAt,returnBy,queueId,counterId,position,number,shareable,joinedAt)
+      VALUES (1,?,'visitor','called',unixepoch(),?,'main',1,1,1,1,unixepoch())`).run(createHash('sha256').update(key).digest('hex'), deadline)
+    legacy.prepare('INSERT INTO arrival_codes VALUES (1,1,?,?,NULL)').run(code, deadline)
+    legacy.exec("INSERT INTO call_requests VALUES ('synthetic','main',1,1)")
+  } finally { legacy.close() }
+
+  const repo = openRepository(file)
+  try {
+    const queue = createQueue(repo)
+    assert.equal(queue.recover(key).counter, 'counter-1')
+    queue.transfer(1, 'main', 'counter-1', 'counter-2', randomBytes(32).toString('hex'))
+    const moved = queue.recover(key)
+    assert.equal(moved.counter, 'counter-2')
+    assert.equal(moved.returnBy, deadline)
+    assert.equal(moved.arrivalCode, code)
+    assert.equal(repo.callRequest('synthetic').ticketId, 1)
+    queue.checkIn(code, 'main', 'counter-2')
+  } finally { repo.close() }
+})
+
+test('version 5 upgrade retains transfers and opens intake without a limit', t => {
+  const dir = mkdtempSync(tmpdir() + '/queue-intake-')
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = dir + '/legacy.sqlite'
+  const legacy = new DatabaseSync(file)
+  try {
+    for (const name of ['001-tickets.sql', '002-ticket-lifecycle.sql', '003-pilot-queues.sql',
+      '004-ticket-join-time.sql', '005-ticket-transfers.sql']) {
+      legacy.exec(readFileSync(new URL('../backend/database/migrations/' + name, import.meta.url), 'utf8'))
+    }
+    legacy.exec(`PRAGMA user_version=5;
+      INSERT INTO tickets (request_hash,source,status,queueId,counterId,position,number,calledAt,arrivedAt)
+      VALUES ('synthetic','walk-in','arrived','main',2,1,1,unixepoch(),unixepoch());
+      INSERT INTO ticket_transfers (keyHash,ticketId,queueId,fromCounterId,toCounterId,transferredAt)
+      VALUES ('synthetic',1,'main',1,2,unixepoch());`)
+  } finally { legacy.close() }
+
+  const repo = openRepository(file)
+  try {
+    const queue = createQueue(repo)
+    assert.deepEqual(queue.display().intake, { state: 'open', capacity: null, message: '', full: false, revision: 0 })
+    assert.equal(repo.transferRequest('synthetic').toCounterId, 2)
+    assert.equal(queue.dashboard('main', 'counter-2').active.status, 'arrived')
+    queue.changeIntake('main', { action: 'close', revision: 0 })
+    queue.transition(1, 'completed', 'main', 'counter-2')
+    assert.equal(queue.changeIntake('main', { action: 'end', revision: 1 }).intake.state, 'ended')
   } finally { repo.close() }
 })

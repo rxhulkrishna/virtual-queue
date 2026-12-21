@@ -1,5 +1,4 @@
 import { $, show } from '../shared/ui.js'
-import { label } from '../shared/tickets.js'
 
 export function mountQueueStats(containerId, countId, currentId) {
   const container = $(containerId)
@@ -8,7 +7,6 @@ export function mountQueueStats(containerId, countId, currentId) {
   const serving = stats.querySelector('.metric-serving')
   if (currentId) serving.querySelector('[data-current]').id = currentId
   else serving.remove()
-  if (containerId === 'homeStats') stats.prepend(serving)
   container.replaceChildren(stats)
 
   // The staff dashboard already announces actions through its receipt.
@@ -19,6 +17,6 @@ export function mountQueueStats(containerId, countId, currentId) {
 
   return ({ count, current }) => {
     show(countId, count)
-    if (currentId) show(currentId, label(current))
+    if (currentId) show(currentId, current)
   }
 }

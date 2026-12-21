@@ -45,6 +45,7 @@ test('scoped pilot supports two counters, QR arrival, pause, fair waiting and sh
 
   for (const queue of ['annex', 'other']) {
     await post('staff/queue', { queue }, { auth: alpha, status: 403 })
+    await post('staff/metrics', { queue }, { auth: alpha, status: 403 })
   }
   await post('staff/queue', { queue: 'main' }, { auth: beta, status: 403 })
   const staff = (route, payload = {}, options = {}) =>
@@ -58,6 +59,9 @@ test('scoped pilot supports two counters, QR arrival, pause, fair waiting and sh
   const a = await post('join', first)
   const b = await staff('walk-in', walkIn)
   const c = await post('join', third)
+  const waiting = (await staff('queue')).waiting
+  assert.ok(waiting.every(row => Number.isInteger(row.joinedAt) && row.joinedAt > 0 && row.canDefer))
+  assert.ok(!('joinedAt' in a))
   const otherTicket = await post('join', { queue: 'other', key: token() })
   assert.notEqual(otherTicket.id, a.id)
   assert.equal(otherTicket.number, a.number)
@@ -70,7 +74,9 @@ test('scoped pilot supports two counters, QR arrival, pause, fair waiting and sh
 
   await post('ticket/action', { key: first.key, action: 'defer' })
   await post('ticket/action', { key: first.key, action: 'defer' })
-  assert.deepEqual((await staff('queue')).waiting.map(ticket => ticket.id), [b.id, c.id, a.id])
+  const reordered = (await staff('queue')).waiting
+  assert.deepEqual(reordered.map(ticket => ticket.id), [b.id, c.id, a.id])
+  assert.deepEqual(reordered[2], { ...waiting[0], canDefer: false })
 
   await staff('pause', { paused: true, message: 'Short break' })
   const display = await post('display', { queue: 'main' })
@@ -108,9 +114,16 @@ test('scoped pilot supports two counters, QR arrival, pause, fair waiting and sh
   assert.equal(newDisplay.calls.length, 1)
   assert.deepEqual(Object.keys(newDisplay.calls[0]).sort(), ['counter','id','label'])
   assert.deepEqual((await post('display', { queue: 'other' })).calls, otherDisplay.calls)
-  const metrics = await staff('metrics')
+  const end = Math.floor(Date.now() / 1000) + 1
+  const window = { start: end - 8 * 3600, end }
+  const metrics = await staff('metrics', window)
   assert.equal(metrics.completed, 1)
+  assert.deepEqual(metrics.completedByHour, [0, 0, 0, 0, 0, 0, 0, 1])
+  assert.equal(metrics.walkIns, 1)
   assert.ok(metrics.interventions > 0)
+  const otherMetrics = await post('staff/metrics', { ...window, queue: 'other' }, { auth: beta })
+  assert.equal(otherMetrics.walkIns, 0)
+  assert.deepEqual(otherMetrics.completedByHour, Array(8).fill(0))
 
   const cTicket = await post('ticket', { key: third.key })
   const clock = new DatabaseSync(f.database)
@@ -145,6 +158,49 @@ test('scoped pilot supports two counters, QR arrival, pause, fair waiting and sh
     assert.equal((await post('ticket', { key: walkIn.key })).status, 'completed')
     assert.equal((await post('display', { queue: 'main' })).calls.length, 1)
   } finally { await restored.close() }
+})
+
+test('counter status is scoped to its queue and the dashboard clock matches the return window', async t => {
+  const shared = { ...setup.queues[0], id: 'appointments', label: 'Appointments' }
+  const queues = [...setup.queues, shared]
+  const credentials = { username: 'operator', password: token() }
+  const config = { queues, staff: [{ ...credentials, queues: queues.map(queue => queue.id) }] }
+  const f = await fixture({ STAFF_KEY: '', QUEUE_PILOT_CONFIG: JSON.stringify(config) })
+  t.after(() => f.close())
+  const url = await f.start()
+  let session
+  async function post(route, queue = 'main', fields = {}) {
+    const response = await fetch(url + '/api/staff/' + route, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(session && { Authorization: 'Bearer ' + session }) },
+      body: JSON.stringify({ queue, ...fields })
+    })
+    assert.equal(response.status, 200, route)
+    return response.json()
+  }
+  session = (await post('login', 'main', credentials)).token
+  const idle = { ...counters[0], paused: false, active: null, status: null, busy: false }
+  const before = Math.floor(Date.now() / 1000)
+  const dashboard = await post('queue')
+  assert.ok(Number.isInteger(dashboard.serverTime))
+  assert.ok(dashboard.serverTime >= before && dashboard.serverTime <= Math.floor(Date.now() / 1000))
+  assert.deepEqual(dashboard.counters[0], idle)
+
+  const ticket = await post('walk-in', 'main', { key: token() })
+  await post('call', 'main', { head: ticket.id, requestId: token() })
+  const called = await post('queue')
+  assert.equal(called.active.canMarkMissed, called.serverTime >= called.active.returnBy)
+  for (const status of ['called', 'arrived']) {
+    if (status === 'arrived') await post('visit', 'main', { id: ticket.id, action: 'arrive' })
+    const second = await post('queue', 'main', { counter: 'counter-2' })
+    assert.deepEqual(second.counters[0], { ...idle, active: ticket.number, status, busy: true })
+    const sibling = await post('queue', 'appointments')
+    assert.equal(sibling.active, null)
+    assert.deepEqual(sibling.counters[0], { ...idle, busy: true })
+    for (const queue of ['annex', 'other']) assert.deepEqual((await post('queue', queue)).counters[0], idle)
+  }
+  await post('visit', 'main', { id: ticket.id, action: 'completed' })
+  assert.deepEqual((await post('queue')).counters[0], idle)
 })
 
 test('real QR matrix decodes without exposing it through a GET URL', async t => {

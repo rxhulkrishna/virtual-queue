@@ -17,27 +17,31 @@ async function post(path, body, staffKey) {
 
 export const api = {
   summary: () => post('queue', {}),
-  display: queue => post('display', { queue }),
-  join: (key, queue, joinCode, location) => post('join', { key, queue, joinCode: joinCode || undefined, location }),
+  display: (queue, joinCode) => post('display', { queue, joinCode: joinCode || undefined }),
+  join: (key, queue, joinCode) => post('join', { key, queue, joinCode: joinCode || undefined }),
   ticket: key => post('ticket', { key }),
-  callAlerts: (key, subscription) => post('ticket/push', { key, subscription }),
   ticketAction: (key, action) => post('ticket/action', { key, action }),
   signIn: (username, password) => post('staff/login', { username, password }),
-  activateStaff: (key, password) => post('staff/activate', { key, password }),
-  company: staffKey => post('staff/company', {}, staffKey),
-  createCompanyQueue: (staffKey, draft) => post('staff/company/queue', draft, staffKey),
-  inviteStaff: (staffKey, invite) => post('staff/company/invite', invite, staffKey),
   signOut: staffKey => post('staff/logout', {}, staffKey),
   profile: staffKey => post('staff/profile', {}, staffKey),
   dashboard: (staffKey, queue, counter) => post('staff/queue', { queue, counter }, staffKey),
   walkIn: (staffKey, key, queue) => post('staff/walk-in', { key, queue }, staffKey),
-  reissueWalkIn: (staffKey, details) => post('staff/walk-in/reissue', details, staffKey),
-  intake: (staffKey, details) => post('staff/intake', details, staffKey),
-  transfer: (staffKey, details) => post('staff/transfer', details, staffKey),
   call: (staffKey, { head, queue, counter, requestId }) => post('staff/call', { head, queue, counter, requestId }, staffKey),
+  async transfer(staffKey, { id, queue, counter, destination, requestId }) {
+    const body = { id, queue, counter, destination, requestId }
+    try {
+      return await post('staff/transfer', body, staffKey)
+    } catch (error) {
+      if (error.status && error.status < 500) throw error
+      // If the response was lost after commit, replay the same request exactly once.
+      return post('staff/transfer', body, staffKey)
+    }
+  },
   visit: (staffKey, { id, action, queue, counter }) => post('staff/visit', { id, action, queue, counter }, staffKey),
   checkIn: (staffKey, { code, queue, counter }) => post('staff/check-in', { code, queue, counter }, staffKey),
   pause: (staffKey, { queue, counter, paused, message }) => post('staff/pause', { queue, counter, paused, message }, staffKey),
+  intake: (staffKey, { queue, action, revision, capacity, message }) =>
+    post('staff/intake', { queue, action, revision, capacity, message }, staffKey),
   joinCode: (staffKey, queue) => post('staff/join-code', { queue }, staffKey),
   metrics: (staffKey, queue, start, end) => post('staff/metrics', { queue, start, end }, staffKey)
 }

@@ -1,15 +1,11 @@
 import { JoinCodeRequired, QueueChanged, TicketExpired, TicketUnavailable } from '../services/queue.js'
-import { LocationRequired } from '../services/geolocation.js'
-import { InvalidPushSubscription } from '../services/push.js'
 import { createQrMatrix } from '../services/qr.js'
-import { CompanyAccessDenied, CompanyConflict, InvitationUnavailable } from '../services/company.js'
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const TICKET_KEY = /^[a-f0-9]{64}$/
-const USERNAME = /^[a-z0-9][a-z0-9._-]{0,63}$/
+const INTAKE_ACTIONS = ['open', 'close', 'end', 'capacity']
 const VISITOR_ACTIONS = ['leave', 'defer']
 const VISIT_ACTIONS = ['arrive', 'recall', 'completed', 'missed', 'cancelled', ...VISITOR_ACTIONS]
-const INTAKE_ACTIONS = ['open', 'close', 'end', 'capacity']
 
 export function fail(status, message) {
   throw Object.assign(Error(message), { status })
@@ -31,11 +27,6 @@ function id(value) {
   return value
 }
 
-function timestamp(value) {
-  if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) fail(400, 'Invalid shift timestamp.')
-  return value
-}
-
 function revision(value) {
   if (!Number.isSafeInteger(value) || value < 0) fail(400, 'Refresh the dashboard before submitting this change.')
   return value
@@ -53,25 +44,12 @@ function intakeChange(body) {
   return { action, capacity, message: message?.trim(), revision: revision(body.revision) }
 }
 
-function requiredSlug(value, type) {
-  if (value === undefined) fail(400, 'Enter a ' + type + '.')
-  return slug(value, type)
+function timestamp(value) {
+  if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) fail(400, 'Invalid shift timestamp.')
+  return value
 }
 
-function label(value, type) {
-  if (typeof value !== 'string' || !value.trim() || value.length > 80) fail(400, 'Enter a ' + type + ' of up to 80 characters.')
-  return value.trim()
-}
-
-function companyQueueDraft(body) {
-  if (!Array.isArray(body.counters) || !body.counters.length) fail(400, 'Add at least one counter.')
-  const counters = body.counters.map(counter => ({ id: requiredSlug(counter?.id, 'counter ID'), label: label(counter?.label, 'counter name') }))
-  if (new Set(counters.map(counter => counter.id)).size !== counters.length) fail(400, 'Use each counter ID once.')
-  return { queue: requiredSlug(body.queue, 'queue ID'), label: label(body.label, 'queue name'),
-    location: requiredSlug(body.location, 'location ID'), locationLabel: label(body.locationLabel, 'location name'), counters }
-}
-
-export function createRouter(queue, staffAuth, company) {
+export function createRouter(queue, staffAuth) {
   function rateLimit(bucket, seconds, maximum) {
     if (!staffAuth.allowed(bucket, seconds, maximum)) fail(429, 'Too many attempts. Wait a moment and try again.')
   }
@@ -81,7 +59,7 @@ export function createRouter(queue, staffAuth, company) {
       if (path === '/api/qr') return createQrMatrix(body.value)
       if (path === '/api/staff/login') {
         rateLimit('login:' + address, 60, 30)
-        if (typeof body.username !== 'string' || !USERNAME.test(body.username) ||
+        if (typeof body.username !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(body.username) ||
             typeof body.password !== 'string' || !body.password || body.password.length > 256) {
           fail(400, 'Enter your staff username and password.')
         }
@@ -89,14 +67,6 @@ export function createRouter(queue, staffAuth, company) {
         const session = staffAuth.login(body.username, body.password)
         if (!session) fail(401, 'Invalid staff username or password.')
         return { ...session, queues: queue.queueProfiles(session.queues) }
-      }
-
-      if (path === '/api/staff/activate') {
-        rateLimit('staff-activate:' + address, 60, 20)
-        if (typeof body.password !== 'string' || body.password.length < 16 || body.password.length > 256) {
-          fail(400, 'Choose a password of 16 to 256 characters.')
-        }
-        return company.activate(ticketKey(body.key), body.password)
       }
 
       let principal
@@ -110,22 +80,7 @@ export function createRouter(queue, staffAuth, company) {
           staffAuth.logout(principal)
           return { signedOut: true }
         }
-        if (path === '/api/staff/profile') {
-          return { queues: queue.queueProfiles(principal.queues), adminCompany: principal.adminCompany }
-        }
-        if (path === '/api/staff/company' || path.startsWith('/api/staff/company/')) {
-          if (!principal.adminCompany) fail(403, 'Company administrator access is required.')
-          if (path === '/api/staff/company') return company.overview(principal.adminCompany)
-          if (path === '/api/staff/company/queue') return company.createQueue(principal.adminCompany, companyQueueDraft(body))
-          if (path === '/api/staff/company/invite') {
-            if (typeof body.username !== 'string' || !USERNAME.test(body.username) || !Array.isArray(body.queues) || !body.queues.length) {
-              fail(400, 'Enter a staff username and select at least one queue.')
-            }
-            const queues = [...new Set(body.queues.map(value => requiredSlug(value, 'queue ID')))]
-            return company.invite(principal.adminCompany, principal.username, body.username, queues, ticketKey(body.key))
-          }
-          fail(404, 'Unknown request.')
-        }
+        if (path === '/api/staff/profile') return { queues: queue.queueProfiles(principal.queues) }
       }
 
       const queueId = slug(body.queue, 'queue', 'main')
@@ -133,36 +88,28 @@ export function createRouter(queue, staffAuth, company) {
       const counter = slug(body.counter, 'counter')
       switch (path) {
         case '/api/queue': return queue.summary(queueId)
-        case '/api/display': return queue.display(queueId)
+        case '/api/display': return queue.display(queueId, body.joinCode)
         case '/api/join':
           rateLimit('join:' + address, 60, 90)
           if (body.joinCode !== undefined && (typeof body.joinCode !== 'string' || !/^[a-f0-9]{32}$/.test(body.joinCode))) {
             fail(409, 'This join code is no longer valid. Scan the current join QR or ask staff for help.')
           }
-          return queue.join(ticketKey(body.key), queueId, body.joinCode, body.location)
+          return queue.join(ticketKey(body.key), queueId, body.joinCode)
         case '/api/ticket': return queue.recover(ticketKey(body.key))
-        case '/api/ticket/push': {
-          rateLimit('push:' + address, 60, 60)
-          const key = ticketKey(body.key)
-          rateLimit('push-ticket:' + key, 60, 8)
-          return queue.setPushSubscription(key, body.subscription)
-        }
         case '/api/ticket/action':
           if (!VISITOR_ACTIONS.includes(body.action)) fail(400, 'Invalid ticket action.')
           return queue.visitorAction(ticketKey(body.key), body.action)
         case '/api/staff/queue': return queue.dashboard(queueId, counter)
-        case '/api/staff/walk-in': return queue.walkIn(ticketKey(body.key), queueId)
-        case '/api/staff/walk-in/reissue':
-          if (body.verified !== true) fail(400, 'Verify the visitor’s claim under your venue’s policy before replacing the link.')
-          return queue.reissueWalkIn(id(body.id), ticketKey(body.key), revision(body.trackingVersion), queueId, principal.username)
         case '/api/staff/intake': return queue.changeIntake(queueId, intakeChange(body))
+        case '/api/staff/walk-in': return queue.walkIn(ticketKey(body.key), queueId)
         case '/api/staff/call':
           return queue.call(id(body.head), queueId, counter,
             body.requestId === undefined ? undefined : ticketKey(body.requestId))
         case '/api/staff/transfer': {
-          const target = slug(body.targetCounter, 'target counter')
-          if (!counter || !target) fail(400, 'Choose the current counter and a target counter.')
-          return queue.transfer(id(body.id), queueId, counter, target, ticketKey(body.requestId), principal.username)
+          const destination = slug(body.destination, 'destination counter')
+          if (body.queue === undefined || !counter || !destination) fail(400, 'Specify the queue and both counters.')
+          if (typeof body.requestId !== 'string' || !TICKET_KEY.test(body.requestId)) fail(400, 'Invalid transfer request ID.')
+          return queue.transfer(id(body.id), queueId, counter, destination, body.requestId, principal.username)
         }
         case '/api/staff/visit':
           if (!VISIT_ACTIONS.includes(body.action)) fail(400, 'Invalid visit action.')
@@ -183,12 +130,8 @@ export function createRouter(queue, staffAuth, company) {
       }
     } catch (error) {
       if (error instanceof QueueChanged) fail(409, error.message)
-      if (error instanceof CompanyConflict) fail(409, error.message)
-      if (error instanceof CompanyAccessDenied) fail(403, error.message)
-      if (error instanceof InvitationUnavailable) fail(410, error.message)
-      if (error instanceof JoinCodeRequired || error instanceof LocationRequired) fail(403, error.message)
+      if (error instanceof JoinCodeRequired) fail(403, error.message)
       if (error instanceof TicketExpired) fail(410, 'This ticket link has expired.')
-      if (error instanceof InvalidPushSubscription) fail(400, error.message)
       if (error instanceof TicketUnavailable) fail(404, error.message || 'Ticket unavailable. Check your private link or ask staff.')
       throw error
     }

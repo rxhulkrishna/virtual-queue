@@ -5,8 +5,6 @@ import { createRouter, fail } from './http/routes.js'
 import { openRepository } from './repositories/tickets.js'
 import { createQueue } from './services/queue.js'
 import { createStaffAuth } from './services/staff-auth.js'
-import { createCompanySetup } from './services/company.js'
-import { deliverCallAlerts } from './services/push.js'
 
 async function parseBody(req) {
   if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') {
@@ -30,36 +28,11 @@ async function parseBody(req) {
   return body
 }
 
-const { host, port, databaseFile, staffKey, returnSeconds, pilot, vapid } = loadConfig()
+const { host, port, databaseFile, staffKey, returnSeconds, pilot } = loadConfig()
 const repository = openRepository(databaseFile)
-const staffAuth = createStaffAuth(repository, { staff: pilot.staff, staffKey })
 repository.write(() => repository.provision(pilot.queues))
-const geofences = new Map(pilot.queues.filter(queue => queue.geofence).map(queue => [queue.id, queue.geofence]))
-const companySetup = createCompanySetup(repository, staffAuth)
-const route = createRouter(createQueue(repository, returnSeconds, geofences, vapid?.publicKey), staffAuth, companySetup)
-let pushTimer
-let pushInProgress = false
-
-if (vapid) {
-  repository.write(() => repository.purgePushSubscriptions(repository.now()))
-  let purgeAt = repository.now() + 3600
-  pushTimer = setInterval(async () => {
-    if (pushInProgress) return
-    pushInProgress = true
-    try {
-      const now = repository.now()
-      if (now >= purgeAt) {
-        repository.write(() => repository.purgePushSubscriptions(now))
-        purgeAt = now + 3600
-      }
-      await deliverCallAlerts(repository, vapid)
-    } catch {
-      // Call alerts are best effort and queue operations remain available.
-    } finally {
-      pushInProgress = false
-    }
-  }, 1000).unref()
-}
+const staffAuth = createStaffAuth(repository, { staff: pilot.staff, staffKey })
+const route = createRouter(createQueue(repository, returnSeconds), staffAuth)
 
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
@@ -83,10 +56,7 @@ const server = createServer(async (req, res) => {
   }
 })
 
-server.on('close', () => {
-  clearInterval(pushTimer)
-  repository.close()
-})
+server.on('close', () => repository.close())
 server.listen(port, host, () => {
   console.log('http://' + host + ':' + server.address().port)
 })

@@ -5,9 +5,13 @@ import { extname } from 'node:path'
 const pages = ['/', '/staff', '/ticket', '/display']
 const assets = new Map(pages.map(path => [path, 'index.html']))
 for (const file of [
-  'call-alerts-sw.js',
   'styles/main.css',
   'assets/ticket.svg',
+  'assets/waves.svg',
+  'assets/fonts/inter-regular.otf',
+  'assets/fonts/inter-medium.otf',
+  'assets/fonts/inter-semibold.otf',
+  'assets/fonts/inter-bold.otf',
   'assets/fonts/atkinson-hyperlegible-next-latin.woff2',
   'assets/fonts/ibm-plex-mono-medium-latin.woff2',
   'src/app.js',
@@ -15,16 +19,18 @@ for (const file of [
   'src/components/queueStats.js',
   'src/components/qr.js',
   'src/components/arrivals.js',
+  'src/components/icons.js',
+  'src/components/choices.js',
+  'src/components/shift.js',
   'src/components/waitingList.js',
   'src/config/client.js',
   'src/pages/home.js',
-  'src/pages/companySetup.js',
   'src/pages/display.js',
-  'src/pages/staffOperations.js',
   'src/pages/staffTools.js',
   'src/pages/staff.js',
   'src/pages/ticket.js',
   'src/shared/ui.js',
+  'src/shared/dialogs.js',
   'src/shared/queueContext.js',
   'src/shared/tickets.js'
 ]) {
@@ -40,6 +46,7 @@ const mimeTypes = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml; charset=utf-8',
+  '.otf': 'font/otf',
   '.woff2': 'font/woff2'
 }
 

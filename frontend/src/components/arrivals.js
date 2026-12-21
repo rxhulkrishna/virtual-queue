@@ -1,7 +1,7 @@
 import { $, show, run } from '../shared/ui.js'
 import { renderQr, scanQr } from './qr.js'
 
-export function createQrView(container, onError, onReady) {
+export function createQrView(container, onError) {
   let current
   return function updateQr(value, description) {
     if (current === value) return
@@ -10,15 +10,14 @@ export function createQrView(container, onError, onReady) {
     if (!value) return
     const content = document.createElement('div')
     container.append(content)
-    renderQr(content, value, { label: description }).then(() => {
-      if (current === value) onReady?.()
-    }, () => {
+    renderQr(content, value, { label: description }).catch(() => {
       if (current === value) onError()
     })
   }
 }
 
 export function mountArrivalScanner(verify) {
+  const dialog = $('staffArrival')
   const form = $('arrivalForm')
   const input = $('staffArrivalCode')
   const button = $('scanArrival')
@@ -28,7 +27,7 @@ export function mountArrivalScanner(verify) {
   function stop(message = '') {
     stopCamera?.()
     stopCamera = undefined
-    show('scanArrival', 'Scan arrival QR')
+    show('scanLabel', 'Scan arrival QR')
     show('scanStatus', message)
     video.hidden = true
   }
@@ -45,7 +44,7 @@ export function mountArrivalScanner(verify) {
     }
 
     video.hidden = false
-    show('scanArrival', 'Stop scanner')
+    show('scanLabel', 'Stop scanner')
     show('scanStatus', 'Hold the visitor’s arrival QR in view.')
     stopCamera = scanQr(video, value => {
       if (!/^[0-9]{8}$/.test(value)) {
@@ -65,18 +64,36 @@ export function mountArrivalScanner(verify) {
     event.preventDefault()
     run($('verifyArrival'), async () => {
       const code = input.value
-      await verify(code)
-      input.value = ''
       stop()
+      try {
+        await verify(code)
+        input.value = ''
+      } catch (error) {
+        if (!dialog.open) throw error
+        show('scanStatus', error.message)
+        input.select()
+      }
     })
   }
 
-  window.addEventListener('pagehide', () => stop())
+  const onPageHide = () => stop()
+  window.addEventListener('pagehide', onPageHide)
+  function reset() {
+    input.value = ''
+    stop()
+  }
+  dialog.onclose = () => {
+    if (!dialog.open) reset()
+  }
   return {
     stop,
-    reset() {
-      input.value = ''
-      stop()
+    reset,
+    destroy() {
+      reset()
+      window.removeEventListener('pagehide', onPageHide)
+      dialog.onclose = null
+      button.onclick = null
+      form.onsubmit = null
     }
   }
 }

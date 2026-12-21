@@ -1,6 +1,6 @@
 # Virtual Queue
 
-Virtual Queue puts self-service visitors and staff-assisted walk-ins in first-in, first-out service queues. The local pilot supports shared counters, private tickets, QR entry and arrival, venue-scoped staff access, and company setup for designated admins.
+Virtual Queue puts self-service visitors and staff-assisted walk-ins in one first-in, first-out line. The local pilot supports a shared queue across two counters, private visitor and walk-in tracking, QR entry and arrival, and staff access scoped to configured queues.
 
 ## Architecture
 
@@ -12,7 +12,7 @@ The frontend and backend live in one repository. One Node process serves both on
 | --- | --- |
 | `frontend/index.html`, `frontend/styles/`, `frontend/assets/` | Accessible page markup, CSS and illustrations |
 | `frontend/src/app.js` and `frontend/src/pages/` | Map URLs to pages. Each page handles user actions and its own screen state. |
-| `frontend/src/components/` | Render queue statistics and the waiting list from data passed by a page. |
+| `frontend/src/components/` | Render the waiting list, shift chart, icons, QR codes and queue statistics from page data. |
 | `frontend/src/api/` and `frontend/src/config/` | Send requests and define public API, polling and timeout settings. |
 | `frontend/src/shared/` | Format ticket numbers, generate keys and coordinate polling with user actions. |
 | `backend/server.js` and `backend/config/` | Load environment settings, connect dependencies and start HTTP on loopback. |
@@ -27,23 +27,48 @@ The frontend and backend live in one repository. One Node process serves both on
 
 ### API contract
 
-Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to `main`. Staff counter actions accept a `counter` slug and default to the queue's first counter where a counter is optional. Staff routes except login and invite activation require a bearer session token or the local demo key. Company setup requires a company admin's session. Ticket keys are 32 random bytes encoded as 64 lowercase hexadecimal characters. Keep ticket keys, arrival codes and passwords in request bodies.
+Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to `main`. Staff counter actions accept a `counter` slug and default to `counter-1`. Transfers require explicit queue and counter slugs. Staff routes other than login require a bearer session token or the local demo key. Ticket keys are 32 random bytes encoded as 64 lowercase hexadecimal characters. Keep ticket keys, arrival codes and passwords in request bodies.
 
 | Route | Purpose |
 | --- | --- |
-| `/api/display`, `/api/queue` | Public queue summary, entry availability and public called numbers with destinations. The legacy summary exposes one current number. |
-| `/api/join`, `/api/ticket` | Join with a retry key and any required venue code or browser location, or open an existing private ticket with its wait estimate when available. |
-| `/api/ticket/action`, `/api/ticket/push` | Leave, defer once, or opt into call alerts for a private ticket. Send `subscription: null` to opt out. |
+| `/api/display`, `/api/queue` | Public queue summary, pause state and public called numbers with destinations. The legacy summary exposes one current number. |
+| `/api/join`, `/api/ticket` | Join with a retry key and optional venue join code, or open an existing private ticket. |
+| `/api/ticket/action` | Leave while waiting, or defer once to the end of the queue. |
 | `/api/staff/login`, `/api/staff/logout`, `/api/staff/profile` | Start or end a staff session and list accessible queues. |
 | `/api/staff/queue`, `/api/staff/walk-in` | Load scoped staff controls and create a walk-in that can be shared privately. |
-| `/api/staff/intake` | Close intake, end an empty service, reopen it, or set a waiting capacity. Supply the last `intake.revision`. |
-| `/api/staff/walk-in/reissue` | Replace an open walk-in's private link using the ticket ID, last `trackingVersion`, a new key and confirmation that staff verified the visitor's claim. |
 | `/api/staff/call`, `/api/staff/visit`, `/api/staff/check-in` | Assign the next ticket, update a visit or verify an arrival code. |
-| `/api/staff/transfer` | Move an active visit to an available counter in the same service queue. Use a retry key for the same transfer. |
+| `/api/staff/intake` | Set a waiting limit, close entry, end an empty service or reopen it. |
+| `/api/staff/transfer` | Move a called or in-service ticket to a free, unpaused counter in the same queue. |
 | `/api/staff/pause`, `/api/staff/join-code`, `/api/staff/metrics` | Manage interruptions and short-lived entry, and read totals for a time window. |
-| `/api/staff/company`, `/api/staff/company/queue` | List the admin's company queues and provision a service queue with eligible counters. |
-| `/api/staff/company/invite`, `/api/staff/activate` | Invite a scoped operator and redeem the expiring one-time invitation for a password. |
 | `/api/qr` | Generate the QR matrix for a link or code. The browser renders and scans locally. |
+
+### Queue intake
+
+`/api/staff/queue` and `/api/display` return `intake` with `state` (open, draining or ended), `capacity` (positive integer or null), `full`, `message` and `revision`. A display request with an optional `joinCode` also returns `joinCodeValid`. The server checks the code against the selected queue and its expiry.
+
+POST `queue`, the latest `revision` and an `action` to `/api/staff/intake`. The response contains the updated `intake`. Repeating the current settings succeeds without a second update. A conflicting stale edit returns HTTP 409. Reload the settings before trying another edit.
+
+| Action | Effect |
+| --- | --- |
+| `capacity` | Supply a positive integer `capacity` or null for unlimited. Counts waiting tickets only. |
+| `close` | Stop online joins and walk-ins. Continue serving existing tickets. |
+| `end` | Requires closed intake and no waiting, called or in-service tickets on any counter for this queue. Invalidates its temporary entry code. |
+| `open` | Reopen intake or restart service. Clears the intake message and preserves the capacity, pause settings, ticket numbers and history. |
+
+The close and end actions accept an optional public `message` of up to 160 characters. Queue pause remains independent. A paused queue cannot issue or call new tickets even after intake reopens.
+
+### Ticket transfers
+
+Send `queue`, `counter` (source slug), `destination` (target slug), `id` (internal ticket ID) and `requestId` (32 random bytes as 64 lowercase hex characters) to `/api/staff/transfer`. The server returns `{id, number}`. Retry an uncertain result with the same account and identical request. The server returns the original receipt without moving the ticket again. Use a fresh request ID for each new transfer.
+
+The server checks both counters and the active ticket in one write transaction. A stale assignment, paused or occupied destination, identical counters or conflicting request ID returns HTTP 409. Only counters serving the selected queue qualify. A transfer preserves the waiting order, ticket number, status, return deadline, recall history and service start. An existing arrival code keeps its expiry and works only at the new counter. Each successful move counts as one staff intervention.
+
+### Staff dashboard data
+
+- `/api/staff/queue` includes `serverTime` in Unix seconds. The countdown and service timer use this clock. The server determines `active.canMarkMissed`. Each item in `counters` includes `status` (`called`, `arrived` or null). When a shared counter serves another queue, the response reports it as busy and withholds the number and status.
+- Each waiting row in `/api/staff/queue` includes `joinedAt` (Unix seconds or null) and `canDefer` (boolean). A retry or deferral preserves the original join time. Wait time measures elapsed time since joining.
+- `/api/staff/metrics` accepts a start time (inclusive) and end time (exclusive) in Unix seconds. It returns the original `completed`, `missed` and `interventions` totals plus `walkIns` and `completedByHour`. The array starts at the requested start time, includes zeroes for empty hours and includes a final partial hour if necessary. Walk-ins also count as staff interventions.
+- The dashboard shows the last eight hours. Open **Details** for the intervention total and manual refresh. Search, source filters and pagination affect only the visible list. **Call next** always uses the first eligible ticket in the full queue.
 
 ### Technology recommendations
 
@@ -54,8 +79,8 @@ The pilot uses the current stack on a single host. The following upgrades are re
 | Frontend | HTML, CSS, JavaScript modules | Adopt React with TypeScript and [Vite](https://vite.dev/guide/) when arrival, deferral and display screens need shared components. |
 | Backend | Node.js HTTP and JavaScript | Use TypeScript and [Fastify route schemas](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/) as the API grows. Keep the queue service independent of the web framework. |
 | Data | SQLite on local disk | Choose managed PostgreSQL before running multiple app hosts. Use [row locks](https://www.postgresql.org/docs/current/explicit-locking.html) on a venue queue inside transactions and test simultaneous calls again. |
-| Staff identity | Configured administrators, invited operators and expiring sessions, with a local demo key | Evaluate managed identity such as [Supabase Auth](https://supabase.com/docs/guides/auth) before a broader rollout. Preserve queue-scoped authorization. |
-| Verification | Node test runner, Playwright and a GitHub Actions workflow | Run the workflow in GitHub and rehearse a phone-reachable HTTPS deployment before a venue pilot. |
+| Staff identity | Configured individual accounts and expiring sessions, with a local demo key | Evaluate managed identity such as [Supabase Auth](https://supabase.com/docs/guides/auth) before a broader rollout. Preserve queue-scoped authorization. |
+| Verification | Node test runner and Playwright | Keep both suites and run them in CI on pull requests. Add cross-venue access tests before enabling another venue. |
 
 ## Planned release scope
 
@@ -83,7 +108,16 @@ npm start
 
 Open [the visitor page](http://127.0.0.1:3000/) and [staff access](http://127.0.0.1:3000/staff) in separate browser profiles or normal and private windows. Use the local key with an empty username for the demo. Open [the public display](http://127.0.0.1:3000/display) for the join QR and called numbers. Stop with Ctrl+C. Set `PORT` to change the loopback port.
 
-Use **Visitor**, **Public display**, and **Staff** in the header to switch views for the selected queue. After signing in, **Sign out** appears beside the staff dashboard heading.
+### Using the staff dashboard
+
+- Choose the queue beside the location and the counter on the blue ticket. The queue selector appears for accounts with multiple queues. The counter picker shows current visits and paused counters.
+- Under **Service controls**, open **Waiting capacity** and set the maximum number of people waiting. Leave the field blank for unlimited entry. At capacity, new online joins and walk-ins stop until a waiting place opens. Reducing the limit keeps all existing tickets.
+- Use **Pause queue** for a temporary break. The pause button on the blue ticket affects just that counter. **Stop accepting visitors** lets staff finish the line. Once all visits are resolved, select **End service**. Select **Reopen service** when ready, or **Reopen intake** to resume entry before ending service.
+- **Add walk-in** opens the private ticket immediately. Copy the link, print the QR or give the visitor the ticket number. Reopen a waiting walk-in from its row menu or use the link for the most recent walk-in at the foot of the list. These sharing links stay in memory in the staff tab. They clear on sign-out, reload or a queue change. Staff cannot retrieve another session’s private links.
+- Filter the list by source or search by ticket number. The row menu shows the position in the full queue and offers **Defer once** and **Remove ticket**. Both require confirmation.
+- For a called ticket, use the scan button or open **Counter actions** and choose **Verify arrival**. Scan the QR and confirm the code, enter the eight digits, or mark arrival manually. The menu also offers recall, missed turns, pause, transfer and cancellation. Once service starts, the card shows elapsed service time and **Complete visit**.
+- To move a called or in-service ticket, open the blue ticket’s three-dot menu, select **Transfer ticket**, choose an available counter and confirm. The visitor ticket and public display update on their next refresh. Your dashboard stays at the original counter, which is now free. The counter name dropdown only changes your view.
+- Open the profile for account details and **Sign out**. Visitor and public display links open in separate tabs so the staff session stays open. **Fullscreen** on the public display hides navigation.
 
 ### Configure pilot accounts and locations
 
@@ -109,42 +143,36 @@ JS
 unset PILOT_OPERATOR_PASSWORD
 ```
 
-Use a unique operator password of at least 16 characters. Supply configuration through the deployment's secret store and keep it out of Git. Set `joinCodeRequired` for a queue that uses staff-issued short-lived links. With that setting, select **Create temporary join QR** on the staff dashboard. Creating a new code replaces the old one. Use **Preview entry sign** for a reusable QR where the queue permits it.
-
-To bootstrap a company admin, add `adminCompany: 'demo-company'` to a configured staff entry whose assigned queues all belong to that company. Sign in with that account and open **Company setup**. The admin can create a service queue, choose which counters serve it, and copy a 24-hour invitation for an operator assigned to selected queues. Share the link privately so the operator can choose a password. These additions survive server restarts. Bootstrap admin roles from trusted configuration. Queue edits, account management and hosted tenant onboarding are outside this setup flow.
-
-To require a browser location for self-service entry, optionally set `geofence: { latitude, longitude, radiusMeters }` on a configured queue. The radius must be greater than zero and at most 10,000 metres. Visitors choose whether to share location when they join. The server checks the reading and its reported accuracy without storing coordinates. Staff-assisted walk-ins and private ticket recovery remain available.
-
-### Call alerts
-
-Visitors can opt in on their private ticket and turn alerts off there. Configure `VAPID_SUBJECT` with an HTTPS contact or `mailto:` address, and set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` from the same generated pair to enable Web Push on supported browsers. Keep the private key in the deployment's secret store. For local verification use generated keys and synthetic tickets. Without Web Push, supported desktop browsers can show an alert while the ticket tab remains open. Keep the public display and verbal calls available during a pilot.
+Use a unique operator password of at least 16 characters. Supply configuration through the deployment's secret store and keep it out of Git. Set `joinCodeRequired` for a queue that uses staff-issued short-lived links. With that setting, staff select **Create join QR** on the dashboard. Issuing a code replaces the previous one for the queue. For unrestricted queues, **Join QR** shows the reusable link and offers **Create short-lived join QR**.
 
 ### Database setup and migration
 
-Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 6 adds intake, waiting capacity, temporary alert subscriptions and company setup. It keeps existing ticket numbers, keys and order. An active visit from version 2 is assigned to Counter 1, where staff can record arrival manually or recall it to issue an arrival QR. Earlier calls from a schema that could not track outcomes appear as **Previous ticket closed**. Back up an existing SQLite file with the server stopped before upgrading. To rehearse recovery, start with `QUEUE_DB` pointing at a copy and use equivalent pilot configuration. The default file is `data/queue.sqlite`. Set `QUEUE_DB=data/demo.sqlite` to use a separate file. The server rejects databases from a newer schema.
+Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. This checkout’s schema version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
+
+Schema version 5 adds the `ticket_transfers` history table. It stores each move’s ticket, queue, source, destination, time, hashed request ID and operator username (null for local-key access). Existing ticket rows are unchanged.
+
+Schema version 4 adds a nullable ticket join time and an index for walk-in totals. Tickets from older versions retain their numbers, order, status and recovery links. Older rows show a dash for unknown join and wait times and do not count toward the new walk-in total. No timestamps are estimated.
+
+The version 3 migration keeps the original tickets in `main`. An active visit from version 2 is assigned to Counter 1. Staff can mark its arrival manually or recall it to issue an arrival QR. Walk-ins created before the upgrade keep their staff-assisted path. Calls from the old schema become **Previous ticket closed** because that schema could not show whether service took place. Back up an existing SQLite file with the server stopped before upgrading. To rehearse recovery, copy that backup to a separate file and start with `QUEUE_DB` pointing at the copy and equivalent pilot configuration. Verify that waiting tickets, an active assignment and a completed ticket still open. The default file is `data/queue.sqlite`. Set `QUEUE_DB=data/demo.sqlite` to use a separate file. The server rejects databases from a newer schema.
 
 ### Counter and recovery policy
 
 - Each counter handles one active visit. Staff select a counter, call the next ticket and resolve the visit. Deferral moves a waiting ticket to the tail once. Leaving removes it from the waiting line.
-- Use **Waiting capacity** under **Queue intake** to set a limit or leave it unlimited. Closing intake stops new joins and walk-ins while allowing staff to serve existing tickets. End service after all visits finish. Reopening restores intake without changing pause settings.
-- **Transfer ticket** moves the existing visit to a free counter that serves the same queue. A called ticket gets a new return window and arrival code. **Replace tracking link** is available for open walk-ins after staff verify the visitor's claim under the venue's procedure. The old private link stops working and the ticket keeps its number and place.
-- Pausing a queue blocks new joins, walk-ins and calls. Pausing one counter blocks calls at that counter only. Staff can resolve a visit already in progress. Visitors can still track or leave their tickets.
+- Pausing a queue blocks new joins, walk-ins and calls. Pausing one counter blocks calls and incoming transfers there. Staff may transfer an existing visit out of a paused counter or move it during a queue pause. Staff can resolve a visit already in progress. Visitors can still track or leave their tickets.
 - Arrival codes are separate from private ticket links. Staff scan the arrival QR or type the short code, with a staff-assisted arrival action available. The code verifies ticket possession. A venue can apply its own identity policy.
 - `RETURN_WINDOW_SECONDS` defaults to 180. Staff can recall once to restart the window, or mark a turn missed after the deadline. Staff can still record a late arrival while the ticket is active. Verify these local defaults with counter staff before a pilot.
-- **Reopen my ticket** reads the existing visit. **Join again** returns to the queue entry screen so the visitor can confirm a new join. An unconfirmed join keeps its retry key. When a previously loaded queue or ticket loses its connection, the screen shows when it was last checked.
-- A resolved ticket link shows its outcome for 24 hours, including after the venue retires its queue, then returns 410. Retired queues are unavailable for public display and new joins. The database retains the row and its hashed key so retries cannot create a replacement ticket.
-- Wait estimates use recent completed visits and current counter availability. When the sample is too small or conditions are uncertain, the ticket shows how many people are ahead.
+- Reopening a ticket reads the existing visit. A new join uses a separate action, and a failed join response retains its retry key. A resolved ticket link shows its outcome for 24 hours, then returns 410. The database retains the row and its hashed key so retries cannot create a replacement ticket.
 
 
 ### Verify the workflow
 
-1. Open the public display and follow the entry QR to the preview page. Join explicitly.
+1. Open the public display and follow the entry QR to the visitor page. Join explicitly.
 2. Add a walk-in on the staff dashboard. Open its share link in a separate browser session and verify the same ticket number and position.
 3. Call one ticket at each counter. Compare counter destinations on both private tickets and the public display.
 4. Verify an arrival code at its assigned counter and complete that visit. Confirm the shift total. Try the manual entry path when the camera is unavailable.
-5. Use a new waiting ticket to test deferral and leaving. Pause and resume the queue. With configured accounts, check that an operator cannot open a different company's queue.
-6. Set a waiting capacity, drain and end service, then reopen. Print a walk-in slip and an entry sign separately. Try replacing a walk-in's private link and transferring a called visitor to another available counter.
-7. Sign in as a configured company admin. Create a queue, copy an invitation and redeem it in another browser session. Check that the invited operator can serve their assigned queue.
+5. With one counter free, transfer a called ticket there. Check the new destination on the public display and visitor ticket. Verify the original code at the new counter, transfer back during service and complete the visit.
+6. Set the waiting limit to one. Verify that a second visitor cannot join until the first is called. Stop accepting visitors and finish the remaining visits. End service, reopen and clear the limit. Check that the original ticket link still works.
+7. Use a new waiting ticket to test deferral and leaving. Pause and resume the queue. With configured accounts, check that an operator cannot open a different company's queue.
 
 ```bash
 npm test
@@ -152,7 +180,7 @@ npx playwright install chromium --only-shell
 npm run test:browser
 ```
 
-Tests start temporary loopback servers with generated credentials and isolated SQLite files. The API suite races requests across two Node processes and reopens the database after restart. The browser suite uses isolated Chromium contexts. GitHub Actions is configured to run a clean install and both suites on pull requests, pushes to `main`, and version tags. See the [Evidence Pack](docs/codex-evidence.md) for results.
+Tests start temporary loopback servers with generated credentials and isolated SQLite files. The HTTP tests check that application pages are available and backend files stay private. The API suite races requests across two Node processes and reopens the database after restart. The browser suite uses isolated Chromium contexts and simulates a failed dashboard refresh. Both commands passed locally. See the [Evidence Pack](docs/codex-evidence.md) for results.
 
 ### Boundaries
 

@@ -10,20 +10,6 @@ export function queueUrl(path, queue = selectedQueue()) {
   return url
 }
 
-export function updateNavigation(queue = selectedQueue()) {
-  for (const [id, path] of [['visitorNav', '/'], ['publicDisplay', '/display'], ['staffNav', '/staff']]) {
-    const link = document.getElementById(id)
-    const url = queueUrl(path, queue)
-    if (path === location.pathname) {
-      if (readJoinCode().code && queue === selectedQueue()) url.hash = location.hash
-      link.setAttribute('aria-current', 'page')
-    } else if (path === '/' && location.pathname === '/ticket') {
-      link.setAttribute('aria-current', 'location')
-    }
-    link.href = url
-  }
-}
-
 export function joinUrl(queue, code) {
   const url = queueUrl('/', queue)
   if (code) url.hash = new URLSearchParams({ join: code }).toString()
@@ -54,4 +40,22 @@ export function readJoinCode() {
 
 export function queueTitle(label, locationName) {
   return locationName && locationName !== label ? locationName + ' · ' + label : label
+}
+
+export function entryRestriction(queue) {
+  const intake = queue?.intake
+  if (intake?.state === 'ended') {
+    return { label: 'Closed', notice: 'Service has ended. ' + (intake.message || 'Ask staff when service will reopen.') }
+  }
+  if (intake?.state === 'draining') {
+    const status = queue.paused ? 'New entries are closed and calls are paused.' : 'Only existing tickets are being served.'
+    return { label: 'Closing', notice: [status, intake.message, queue.paused && queue.message].filter(Boolean).join(' ') }
+  }
+  if (queue?.paused) {
+    return { label: 'Paused', notice: 'Joining is paused. ' + (queue.message || 'Ask staff when the queue will reopen.') }
+  }
+  if (intake?.full) {
+    return { label: 'Full', notice: 'The queue is full. Entry will reopen when a waiting place becomes available.' }
+  }
+  return null
 }

@@ -1,19 +1,25 @@
 # Virtual Queue design
 
-Virtual Queue is a digital service counter. Visitors need their ticket and next instruction. Staff need the active visit, the next person in line, and the controls to handle both. Walk-ins and self-service tickets share the same queue.
+A visitor, a staff member and the public display share one visual reference, the blue numbered ticket. The server determines its number, position, status and destination.
 
 ## Visual system
 
-- Use warm paper `#F7F5EE` and dark ink `#182621` for the workspace. Deep green `#005A49` marks a primary action or active ticket. Reserve ochre `#884B00` for timing warnings and brick `#9E352B` for errors and destructive actions. Label all states in text.
-- Use Atkinson Hyperlegible Next for interface text and IBM Plex Mono for ticket numbers. The ticket number and its next instruction form the display hierarchy. Both fonts are served locally.
-- Use the spacing scale `4 / 8 / 12 / 16 / 24 / 32 / 48` px for most controls and groups. Use fluid outer gutters and wider gaps between desktop regions. Borders divide queue rows. A dashed rule separates ticket information from its actions.
-- Use one solid primary action per task state. Use outlined buttons for alternatives and a separate destructive control for cancellation.
+- Use a cool background `#F5F7FB`, white surfaces, ink `#162138` and secondary text `#5E6C83`. Cobalt `#2554DC` marks the selected view and primary actions. Green marks live service, amber marks interruptions, and red marks destructive actions and errors. Pair color with text.
+- Use locally served Inter, weights 400 through 700. Use tabular numerals for times and totals. Give ticket numbers the largest type on the screen.
+- Use the stacked ticket mark in the header. Reserve the blue wave engraving for the ticket face. A perforated divider separates information from ticket actions. Keep a white primary button on the blue ticket.
+- Keep the main content within 1216 px. Use 24 px between desktop regions, 16 px panel corners, 9 px control corners and 44 px primary actions. Put related controls together, with a separate confirmation for destructive actions.
 
 ## Layout and behavior
 
-- Set Visitor, Public display and Staff as plain links beside the ticket mark and name. Let the links flow below the mark at narrow widths. Underline the current view so it remains recognizable in forced colors. Put Sign out beside the staff heading.
-- On the public display, give the called ticket number and its destination the widest area. Use cream text on a deep green board with solid horizontal rules separating calls. Put the join QR on a white square of fixed proportions that can also show entry availability. At narrow widths the board leads and the join area follows.
-- A printed walk-in slip leads with the ticket number, followed by the location, service and private tracking QR. A lobby sign leads with the joining instruction, service and entry QR. Show an expiry on temporary entry signs.
-- Staff desktop places the active visit alongside the waiting list. Staff mobile stacks the two in that order. Keep walk-in entry near the list and label the first waiting row.
-- Visitor entry puts the join or recovery action near live counter information and staff-assisted guidance. The private ticket shows its status and immediate instruction above link and rejoin actions.
-- Keep touch controls at least 44 px high. Provide a skip link, visible keyboard focus, status feedback, and reduced-motion support. Brief motion can acknowledge a ticket transition. Keep inactive and unavailable states understandable in plain text.
+- The header links to the staff dashboard, visitor view and public display. On the dashboard, open other views separately to keep the staff session in memory. Never put credentials into navigation or browser storage.
+- On desktop, put the waiting list on the left and the active counter and shift summary on the right. At 770 px or less, put the active counter first, the list second and the summary last. Allow ticket rows to stack when enlarged text needs the space.
+- Show eight waiting tickets per page. Search and source filters never change who is next. Keep assisted actions in the ticket menu, and cancellation and counter pause in the counter menu. Keep arrival verification, recall and missed turns near the active visit.
+- Group queue pause, waiting capacity, closing intake and ending or reopening service under **Service controls**. Put the individual pause shortcut beside the counter status. Show the waiting count against the configured limit, or just the count for unlimited entry.
+- When intake is full, closing or closed, explain why entry is unavailable and hide the public join QR. Keep private ticket recovery available and display the counter for anyone still being served.
+- The counter name changes the staff view. **Transfer ticket** in the active ticket menu moves the visit. Show other counters with their current status, disable unavailable choices and confirm the ticket number and destination. Keep the operator on the original counter.
+- Use centered dialogs for source, queue and counter selection. Indicate the current option with a check mark and a blue highlight. Keep the focused option stable when a dashboard refresh updates its description.
+- Show the remaining return time on a called ticket and elapsed service time after arrival. Keep **Mark missed** disabled until the server allows it. Close confirmations when another operator changes the relevant visit.
+- Open the private QR immediately after adding a walk-in. Keep the ticket number readable for visitors without a phone. Show brief status messages without shifting the waiting list.
+- Center visitor entry and private tickets. Make the current instruction visible above the fold and keep the staff-assisted route clear. Separate joining, reopening a ticket and joining again.
+- On the public display pair each called number with its counter. Show the join QR only when entry is available. Keep private ticket links and arrival codes off the board.
+- Preserve keyboard focus through counter actions, keep the skip link from changing the ticket fragment, respect reduced motion, and clearly report failed refreshes. Leave unknown historical times blank with a dash.

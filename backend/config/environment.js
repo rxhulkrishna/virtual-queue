@@ -1,6 +1,3 @@
-import { validGeofence } from '../services/geolocation.js'
-import { loadVapid } from '../services/push.js'
-
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const isSlug = value => typeof value === 'string' && value.length <= 64 && slug.test(value)
 const isLabel = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 80
@@ -22,7 +19,6 @@ function pilotConfig(raw) {
     throw Error('QUEUE_PILOT_CONFIG requires queues and staff arrays')
   }
   const queueIds = new Set()
-  const queueCompanies = new Map()
   const venueLabels = new Map()
   const counterLabels = new Map()
   for (const queue of config.queues) {
@@ -35,16 +31,12 @@ function pilotConfig(raw) {
     if (queue.id === 'main' && (queue.company !== 'demo-company' || queue.location !== 'demo-location')) {
       throw Error('The main queue is reserved for the original demo location. Use another queue ID for a different location.')
     }
-    if (queue.geofence !== undefined && !validGeofence(queue.geofence)) {
-      throw Error('Queue geofence requires valid latitude, longitude and radiusMeters up to 10000')
-    }
     const venue = queue.company + '/' + queue.location
     if (venueLabels.has(venue) && venueLabels.get(venue) !== queue.locationLabel) {
       throw Error('A pilot location must have a consistent label')
     }
     venueLabels.set(venue, queue.locationLabel)
     queueIds.add(queue.id)
-    queueCompanies.set(queue.id, queue.company)
     const seen = new Set()
     for (const counter of queue.counters) {
       if (!counter || !isSlug(counter.id) || !isLabel(counter.label) || seen.has(counter.id)) {
@@ -65,10 +57,6 @@ function pilotConfig(raw) {
         !Array.isArray(staff.queues) || !staff.queues.length || !staff.queues.every(id => queueIds.has(id)) ||
         usernames.has(staff.username)) {
       throw Error('QUEUE_PILOT_CONFIG contains an invalid or repeated staff account')
-    }
-    if (staff.adminCompany !== undefined && (!isSlug(staff.adminCompany) ||
-        !staff.queues.every(id => queueCompanies.get(id) === staff.adminCompany))) {
-      throw Error('A company administrator must be configured with queues from that company')
     }
     usernames.add(staff.username)
   }
@@ -91,7 +79,6 @@ export function loadConfig(env = process.env) {
   }
   return {
     returnSeconds,
-    vapid: loadVapid(env),
     host: '127.0.0.1',
     port,
     staffKey,

@@ -2,11 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { openRepository } from '../backend/repositories/tickets.js'
-import { createQueue, TicketExpired, TicketUnavailable } from '../backend/services/queue.js'
 import { fixture } from './fixture.js'
 
 test('two servers share FIFO, retry keys, access limits and durable state', async t => {
@@ -30,6 +25,11 @@ test('two servers share FIFO, retry keys, access limits and durable state', asyn
   assert.ok(joins.every(r => r.id === 1))
   const walks = await race(i => post('staff/walk-in', walk, true, i))
   assert.ok(walks.every(r => r.id === 2))
+  const { waiting } = await post('staff/queue', {}, true)
+  assert.equal(waiting.length, 2)
+  const joinedAt = waiting[1].joinedAt
+  assert.equal((await post('staff/metrics', { start: joinedAt, end: joinedAt + 1 }, true)).walkIns, 1)
+  assert.equal((await post('staff/metrics', { start: joinedAt - 1, end: joinedAt }, true)).walkIns, 0)
   assert.equal((await post('ticket', walk)).id, 2)
   await post('ticket', {key:'a'.repeat(64)}, false, 0, 404)
   await post('staff/call', {head:2}, true, 0, 409)
@@ -88,41 +88,26 @@ test('two servers share FIFO, retry keys, access limits and durable state', asyn
   assert.deepEqual(await post('queue'), {count:0,current:null})
 })
 
-test('a retired queue still honors private receipts until expiry', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'retired-queue-'))
-  const database = join(dir, 'queue.sqlite')
-  t.after(() => rmSync(dir, { recursive: true }))
-  const key = randomBytes(32).toString('hex')
-  const first = openRepository(database)
-  let receipt
+test('hourly completions follow the requested start, exclusive end and partial hours', async t => {
+  const f = await fixture()
+  t.after(() => f.close())
+  const url = await f.start()
+  const start = 1700000001
+  const end = start + 3 * 3600 + 1
+  const db = new DatabaseSync(f.database)
   try {
-    const queue = createQueue(first)
-    const { id } = queue.join(key)
-    queue.call(id)
-    queue.transition(id, 'arrive')
-    queue.transition(id, 'completed')
-    receipt = queue.recover(key)
-  } finally { first.close() }
-
-  const reopened = openRepository(database)
-  try {
-    // Remove the demo queue while keeping another queue available.
-    reopened.write(() => reopened.provision([{
-      id: 'annex', company: 'demo-company', location: 'annex', locationLabel: 'Annex', label: 'Annex service',
-      counters: [{ id: 'counter-1', label: 'Counter 1' }]
-    }]))
-    const queue = createQueue(reopened)
-    assert.equal(receipt.status, 'completed')
-    assert.deepEqual(queue.recover(key), receipt)
-    assert.deepEqual(queue.join(key), receipt)
-    assert.throws(() => queue.display(), TicketUnavailable)
-    assert.throws(() => queue.join(randomBytes(32).toString('hex')), TicketUnavailable)
-    assert.throws(() => queue.recover(randomBytes(32).toString('hex')), TicketUnavailable)
-
-    const db = new DatabaseSync(database)
-    try { db.prepare('UPDATE tickets SET resolvedAt=unixepoch()-86400 WHERE id=?').run(receipt.id) }
-    finally { db.close() }
-    assert.throws(() => queue.recover(key), TicketExpired)
-    assert.throws(() => queue.join(key), TicketExpired)
-  } finally { reopened.close() }
+    const add = db.prepare("INSERT INTO queue_events(queueId,kind,occurredAt) VALUES ('main',?,?)")
+    for (const at of [start - 1, start, start + 3599, start + 3600, end - 1, end]) add.run('completed', at)
+    add.run('missed', start + 3600)
+    add.run('intervention', end - 1)
+  } finally { db.close() }
+  const response = await fetch(url + '/api/staff/metrics', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + f.key },
+    body: JSON.stringify({ start, end })
+  })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), {
+    start, end, completed: 4, missed: 1, interventions: 1, walkIns: 0, completedByHour: [2, 1, 0, 1]
+  })
 })

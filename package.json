@@ -8,14 +8,13 @@
   "scripts": {
     "start": "node backend/server.js",
     "test": "node --test test/*.test.js",
-    "test:browser": "node test/browser.js && node test/p1-browser.js && node test/p2-visitor-browser.js && node test/p2-staff-browser.js && node test/p2-company-browser.js"
+    "test:browser": "node test/browser.js && node test/p1-browser.js && node test/dashboard-browser.js && node test/transfer-browser.js && node test/intake-browser.js"
   },
   "devDependencies": {
     "playwright": "^1.66.0"
   },
   "dependencies": {
     "jsqr": "^1.4.0",
-    "qrcode": "^1.5.4",
-    "web-push": "3.6.7"
+    "qrcode": "^1.5.4"
   }
 }
