@@ -40,7 +40,7 @@ for (const version of [0, 1]) {
       repo.close()
     }
     const check = new DatabaseSync(file)
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 6)
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 7)
     assert.equal(check.prepare('SELECT status FROM tickets WHERE id=1').get().status, 'closed')
     check.close()
   })
@@ -164,5 +164,37 @@ test('version 5 upgrade retains transfers and opens intake without a limit', t =
     queue.changeIntake('main', { action: 'close', revision: 0 })
     queue.transition(1, 'completed', 'main', 'counter-2')
     assert.equal(queue.changeIntake('main', { action: 'end', revision: 1 }).intake.state, 'ended')
+  } finally { repo.close() }
+})
+
+test('version 6 upgrade keeps paused intake and invalidates waiting rows only on committed changes', t => {
+  const dir = mkdtempSync(tmpdir() + '/queue-revisions-')
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = dir + '/legacy.sqlite'
+  const legacy = new DatabaseSync(file)
+  try {
+    for (const name of ['001-tickets.sql', '002-ticket-lifecycle.sql', '003-pilot-queues.sql',
+      '004-ticket-join-time.sql', '005-ticket-transfers.sql', '006-queue-intake.sql']) {
+      legacy.exec(readFileSync(new URL('../backend/database/migrations/' + name, import.meta.url), 'utf8'))
+    }
+    legacy.exec(`PRAGMA user_version=6;
+      UPDATE queues SET paused=1, waitingCapacity=8, intakeRevision=3;
+      INSERT INTO tickets (request_hash,source,queueId,position,number) VALUES ('synthetic','visitor','main',1,1);`)
+  } finally { legacy.close() }
+  const repo = openRepository(file)
+  try {
+    const queue = createQueue(repo)
+    const before = queue.dashboard()
+    assert.equal(before.paused, true)
+    assert.equal(before.intake.capacity, 8)
+    assert.equal(before.intake.revision, 3)
+    assert.equal(before.waiting.length, 1)
+    assert.throws(() => repo.write(() => {
+      repo.defer(1, 'main', repo.now())
+      throw Error('rollback')
+    }), /rollback/)
+    assert.equal(queue.dashboard().waitingVersion, before.waitingVersion)
+    queue.transition(1, 'defer')
+    assert.notEqual(queue.dashboard().waitingVersion, before.waitingVersion)
   } finally { repo.close() }
 })

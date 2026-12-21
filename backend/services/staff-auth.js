@@ -36,7 +36,7 @@ export function createStaffAuth(repo, { staff, staffKey }) {
         if (!session || session.expiresAt <= repo.now()) return null
         const account = users.get(session.username)
         if (!account || account.stamp !== session.credentialStamp) return null
-        return { tokenHash, username: session.username, queues: account.queues }
+        return { tokenHash, expiresAt: session.expiresAt, username: session.username, queues: account.queues }
       })
     },
     logout(session) {

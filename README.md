@@ -4,7 +4,7 @@ Virtual Queue puts self-service visitors and staff-assisted walk-ins in one firs
 
 ## Architecture
 
-The frontend and backend live in one repository. One Node process serves both on the same origin, so local development needs one command and no cross-origin configuration. Browser code communicates with the backend through JSON over HTTP.
+The frontend and backend live in one repository. One Node process serves both on the same origin, so local development needs one command and no cross-origin configuration. Browser code reads and updates the queue with JSON over HTTP. A server-sent event stream tells each visible screen when to refresh.
 
 ### Where to make changes
 
@@ -14,7 +14,7 @@ The frontend and backend live in one repository. One Node process serves both on
 | `frontend/src/app.js` and `frontend/src/pages/` | Map URLs to pages. Each page handles user actions and its own screen state. |
 | `frontend/src/components/` | Render the waiting list, shift chart, icons, QR codes and queue statistics from page data. |
 | `frontend/src/api/` and `frontend/src/config/` | Send requests and define public API, polling and timeout settings. |
-| `frontend/src/shared/` | Format ticket numbers, generate keys and coordinate polling with user actions. |
+| `frontend/src/shared/` | Format ticket numbers, generate keys and coordinate live reads with user actions. |
 | `backend/server.js` and `backend/config/` | Load environment settings, connect dependencies and start HTTP on loopback. |
 | `backend/http/` | Serve allowlisted frontend files, authenticate operators, validate requests and translate errors. |
 | `backend/services/` | Apply queue rules and choose read or write transactions. |
@@ -31,6 +31,7 @@ Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to 
 
 | Route | Purpose |
 | --- | --- |
+| `/api/events` | Subscribe to changes for one public display, visitor ticket or staff dashboard. |
 | `/api/display`, `/api/queue` | Public queue summary, pause state and public called numbers with destinations. The legacy summary exposes one current number. |
 | `/api/join`, `/api/ticket` | Join with a retry key and optional venue join code, or open an existing private ticket. |
 | `/api/ticket/action` | Leave while waiting, or defer once to the end of the queue. |
@@ -41,6 +42,16 @@ Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to 
 | `/api/staff/transfer` | Move a called or in-service ticket to a free, unpaused counter in the same queue. |
 | `/api/staff/pause`, `/api/staff/join-code`, `/api/staff/metrics` | Manage interruptions and short-lived entry, and read totals for a time window. |
 | `/api/qr` | Generate the QR matrix for a link or code. The browser renders and scans locally. |
+
+### Live updates and recovery
+
+POST JSON to `/api/events` using the same access rules as the corresponding read. Use `{"view":"display","queue":"main"}` for the public display or join page, `{"view":"staff","queue":"main","counter":"counter-1"}` with staff authorization for the dashboard, or `{"view":"ticket","key":"…"}` for a private ticket. The server derives the ticket’s queue from its key. The browser uses a streaming fetch so secrets stay out of URLs.
+
+The response is `text/event-stream`. The initial `ready` event and each `change` carry only an opaque `version`. Compare it with the last snapshot’s `X-Queue-Version` header. A mismatch requires a fresh snapshot, including after reconnect or restart. An `expired` event prompts an access check. The server sends keepalive comments every 12 seconds. A single SQLite change probe runs while subscribers are present, including when another process writes to the database.
+
+Visible screens reconnect with increasing delays up to 30 seconds. If streaming fails, they check for changes every 3 seconds, or every 30 seconds for paused views with no active visit and for ended service. Hidden tabs suspend updates. Returning to the tab or going online reconciles the current view. Finished tickets stop tracking other visits. Reopening a saved link checks whether the receipt is still available.
+
+API errors return the HTTP status and JSON fields `error`, `code`, `retryable` and `requestId`. Automatic retries apply to reads. After a lost write response, use the original request key for actions that support replay. Staff access failures return the operator to sign-in. Unknown browser pages show a 404 with navigation. Static assets support ETag revalidation. HTML pages, streams and API data use `no-store`.
 
 ### Queue intake
 
@@ -64,6 +75,8 @@ Send `queue`, `counter` (source slug), `destination` (target slug), `id` (intern
 The server checks both counters and the active ticket in one write transaction. A stale assignment, paused or occupied destination, identical counters or conflicting request ID returns HTTP 409. Only counters serving the selected queue qualify. A transfer preserves the waiting order, ticket number, status, return deadline, recall history and service start. An existing arrival code keeps its expiry and works only at the new counter. Each successful move counts as one staff intervention.
 
 ### Staff dashboard data
+
+- The response includes `waitingVersion` and `metricsVersion`. Send the previous `waitingVersion` on a subsequent read for the same queue. If it matches, the server omits `waiting` and the client reuses the last rows. Omitting the version always requests the full list. The dashboard refreshes totals on a metrics change, a manual request or when the visible eight-hour window needs updating.
 
 - `/api/staff/queue` includes `serverTime` in Unix seconds. The countdown and service timer use this clock. The server determines `active.canMarkMissed`. Each item in `counters` includes `status` (`called`, `arrived` or null). When a shared counter serves another queue, the response reports it as busy and withholds the number and status.
 - Each waiting row in `/api/staff/queue` includes `joinedAt` (Unix seconds or null) and `canDefer` (boolean). A retry or deferral preserves the original join time. Wait time measures elapsed time since joining.
@@ -147,7 +160,7 @@ Use a unique operator password of at least 16 characters. Supply configuration t
 
 ### Database setup and migration
 
-Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. This checkout’s schema version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
+Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 7 adds queue revision counters and triggers for live updates. It preserves existing ticket numbers, links, counters and intake settings. Version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
 
 Schema version 5 adds the `ticket_transfers` history table. It stores each move’s ticket, queue, source, destination, time, hashed request ID and operator username (null for local-key access). Existing ticket rows are unchanged.
 
@@ -180,11 +193,11 @@ npx playwright install chromium --only-shell
 npm run test:browser
 ```
 
-Tests start temporary loopback servers with generated credentials and isolated SQLite files. The HTTP tests check that application pages are available and backend files stay private. The API suite races requests across two Node processes and reopens the database after restart. The browser suite uses isolated Chromium contexts and simulates a failed dashboard refresh. Both commands passed locally. See the [Evidence Pack](docs/codex-evidence.md) for results.
+Tests start temporary loopback servers with generated credentials and isolated SQLite files. The HTTP tests check that application pages are available and backend files stay private. The API suite races requests across two Node processes and reopens the database after restart. The browser suite uses isolated Chromium contexts and exercises failed refreshes, session expiry, offline recovery, restart and fallback polling. Run `node test/traffic-browser.js` for just the four-screen idle request check. GitHub Actions runs both suites on pull requests, pushes to main and version tags. Both commands passed locally. See the [Evidence Pack](docs/codex-evidence.md) for results.
 
 ### Boundaries
 
-- Screens poll every 1.5 seconds. The public view shows called ticket numbers and counter destinations. The queue has no automatic daily reset.
+- The public view shows called ticket numbers and counter destinations. The queue has no automatic daily reset.
 - A random private link is a bearer credential. Keep the entire fragment after `#`. The browser remembers a ticket in local storage and the database stores a hash of the key. Use a personal browser. Clearing storage or using another device without the link can create a second ticket. There is no identity-based recovery.
 - This milestone runs locally with SQLite on one host. The server binds to loopback. Phone-to-server QR trials need a phone-reachable HTTPS deployment, and camera scanning needs a secure browser context. Use synthetic data for the local pilot. PostgreSQL, managed identity, and a hosted deployment remain separate release work.
 

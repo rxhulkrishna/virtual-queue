@@ -1,6 +1,6 @@
 import { icon } from '../components/icons.js'
 import { api } from '../api/api.js'
-import { $, show, poll } from '../shared/ui.js'
+import { $, show, liveView } from '../shared/ui.js'
 import { label } from '../shared/tickets.js'
 import { entryRestriction, joinUrl, queueTitle, readJoinCode, selectedQueue } from '../shared/queueContext.js'
 import { renderQr } from '../components/qr.js'
@@ -30,7 +30,7 @@ export function mountDisplay() {
   })
   let renderedCalls
   let renderedJoin
-  poll(() => api.display(queue, code), data => {
+  liveView({ view: 'display', queue }, () => api.display(queue, code), data => {
     const restriction = entryRestriction(data)
     const state = restriction?.label || 'Live'
     show('displayState', state)
@@ -95,10 +95,10 @@ export function mountDisplay() {
       $('displayJoinLink').removeAttribute('href')
     }
   }, error => {
-    show('displayState', 'Offline')
+    show('displayState', error.code === 'offline' ? 'Offline' : 'Unavailable')
     $('displayState').dataset.state = 'offline'
     show('displayJoinTitle', 'Join the queue')
-    show('displayJoinHint', 'Ask staff for help while the display reconnects.')
+    show('displayJoinHint', error.retryable ? 'Ask staff for help while the display reconnects.' : 'Ask staff for help.')
     $('visitorView').href = joinUrl(queue)
     $('displayQr').hidden = true
     $('displayJoinLink').hidden = true

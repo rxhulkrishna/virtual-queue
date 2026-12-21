@@ -1,4 +1,5 @@
 import { api } from '../api/api.js'
+import { watch } from '../api/live.js'
 import { mountQueueStats } from '../components/queueStats.js'
 import { mountWaitingList } from '../components/waitingList.js'
 import { renderChoices } from '../components/choices.js'
@@ -6,7 +7,7 @@ import { icon } from '../components/icons.js'
 import { renderShift } from '../components/shift.js'
 import { mountArrivalScanner } from '../components/arrivals.js'
 import { formatTime, label, token } from '../shared/tickets.js'
-import { $, show, run, poll, setTicketState } from '../shared/ui.js'
+import { $, show, run, setTicketState } from '../shared/ui.js'
 import { confirmAction } from '../shared/dialogs.js'
 import { displayUrl, queueTitle, queueUrl, selectedQueue } from '../shared/queueContext.js'
 import { mountServiceControls, mountStaffTools } from './staffTools.js'
@@ -86,13 +87,16 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   let counter = initialData.counter
   let head, headNumber, activeVisit, snapshot
   let queueReady = false
+  let savedPendingRefresh = false
   let scopeVersion = 0
   let metricsVersion = 0
   let signedOut = false
   let activeRequest = false
-  let stopPoll
+  let live
+  let actionVersion = 0
+  let metricsKey
+  let metricsDue = 0
   let clock
-  let metricsTimer
   let sampledAt
   let assistedId
   let confirming
@@ -140,27 +144,29 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     $('assistShare').hidden = !tools.hasHandoff(assistedId)
   }
 
-  function resetTools(keepHandoffs = false) {
+  function resetTools(sameQueue = false) {
     assistedId = undefined
     $('assistForm').hidden = true
-    tools.reset({ keepHandoffs })
+    tools.reset({ keepHandoffs: sameQueue })
     service.reset()
     list.reset()
-    renderShift()
-    show('metricsMessage', '')
-    show('shiftError', '')
+    if (!sameQueue) {
+      metricsVersion++
+      metricsKey = undefined
+      renderShift()
+      show('metricsMessage', '')
+      show('shiftError', '')
+    }
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
   }
 
   const scope = () => ({ queue, counter })
   async function load() {
     const epoch = scopeVersion
-    try {
-      return { epoch, data: await api.dashboard(staffKey, queue, counter) }
-    } catch (error) {
-      error.scopeVersion = epoch
-      throw error
-    }
+    const previous = snapshot
+    const data = await api.dashboard(staffKey, queue, counter, previous?.waitingVersion)
+    if (!data.waiting && previous && previous.waitingVersion === data.waitingVersion) data.waiting = previous.waiting
+    return { epoch, data }
   }
   const chosenCounter = () => snapshot?.counters.find(item => item.id === counter)
   const storageKey = (purpose) => purpose + ':' + queue + (purpose === 'call' ? ':' + counter : '')
@@ -169,10 +175,9 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     if (signedOut) return
     signedOut = true
     scopeVersion++
-    stopPoll?.()
+    live?.stop()
     clearTimeout(receiptTimer)
     clearInterval(clock)
-    clearInterval(metricsTimer)
     scanner.destroy()
     resetTools()
     list.destroy()
@@ -188,19 +193,24 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   }
 
   function sessionError(error) {
-    if (error.status !== 401) return false
-    stopSession('Your staff session ended. Sign in again to continue.')
+    if (![401, 403].includes(error.status)) return false
+    stopSession(error.status === 403 ? 'You no longer have access to this queue. Sign in again.'
+      : 'Your staff session ended. Sign in again to continue.')
     return true
   }
 
   async function withStaffRequest(operation) {
+    if (signedOut || activeRequest) return
+    actionVersion++
     activeRequest = true
     $('staffQueue').disabled = true
     $('staffCounter').disabled = true
     try {
       return await operation()
     } catch (error) {
-      if (!sessionError(error)) throw error
+      if (sessionError(error)) return
+      if (error.retryable || error.status === 409) live?.retry()
+      throw error
     } finally {
       activeRequest = false
       if (!signedOut) {
@@ -210,19 +220,24 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     }
   }
 
-  async function refreshTotals() {
-    const epoch = scopeVersion
+  async function refreshTotals(force = false) {
+    if (!snapshot || signedOut || !queueReady || document.hidden || !navigator.onLine) return
+    const key = snapshot.metricsVersion
+    const now = serverNow()
+    if (!force && metricsKey === key && (now < metricsDue || snapshot.paused || snapshot.intake.state === 'ended')) return
+    metricsKey = key
+    metricsDue = now + 60
     const request = ++metricsVersion
-    if (!snapshot || signedOut) return
-    const end = serverNow() + 1
+    const end = now + 1
     try {
       const data = await api.metrics(staffKey, queue, end - 8 * 3600, end)
-      if (epoch !== scopeVersion || signedOut || request !== metricsVersion) return
+      if (signedOut || request !== metricsVersion) return
       renderShift(data)
+      if (!data.completed && !data.missed && !data.interventions && !data.walkIns) metricsDue = Infinity
       show('metricsMessage', '')
       show('shiftError', '')
     } catch (error) {
-      if (epoch !== scopeVersion || request !== metricsVersion || sessionError(error)) return
+      if (request !== metricsVersion || sessionError(error)) return
       show('metricsMessage', 'Could not refresh shift totals. Open Details to try again.')
       show('shiftError', 'Could not refresh shift totals. Select Refresh totals to try again.')
     }
@@ -234,7 +249,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
       const result = await api.joinCode(staffKey, queue)
       return { ...result, queue }
     }),
-    refreshTotals
+    refreshTotals: () => refreshTotals(true)
   })
 
   const service = mountServiceControls({
@@ -258,8 +273,10 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   })
 
   function updateClock() {
-    if (!activeVisit) return
+    if (document.hidden || !snapshot) return
     const now = serverNow()
+    if (queueReady && snapshot.waiting.length) list.tick(now)
+    if (!activeVisit) return
     if (activeVisit.status === 'arrived') {
       show('activeStatus', 'Service time ' + duration(Math.max(0, now - activeVisit.arrivedAt)))
     } else {
@@ -317,7 +334,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     $('makeJoinCode').disabled = !queueReady || blocked
     if ($('makeJoinCode').disabled) tools.closeJoinQr()
     const pendingWalkIn = Boolean(sessionStorage.getItem(storageKey('walkIn')))
-    $('add').disabled = !snapshot || (blocked && !pendingWalkIn)
+    $('add').disabled = !snapshot || !navigator.onLine || (blocked && !pendingWalkIn)
     show('addLabel', pendingWalkIn ? 'Retry walk-in' : 'Add walk-in')
     $('staffCounter').disabled = activeRequest || !queueReady
     const pauseText = paused ? 'Resume queue' : 'Pause queue'
@@ -425,8 +442,9 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
         await api.transfer(staffKey, { ...scope(), id, destination, requestId: token() })
       } catch (error) {
         notify('')
-        if (error.status === 401) throw error
+        if ([401, 403].includes(error.status)) throw error
         pauseQueueControls()
+        live.retry()
         if (error.status && error.status < 500) throw error
         show('connection', 'Could not confirm the transfer. Checking the counter…')
         return
@@ -441,6 +459,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   }
 
   function render(data) {
+    savedPendingRefresh = false
     snapshot = data
     sampledAt = performance.now()
     queueReady = true
@@ -482,6 +501,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     renderStats({ count: data.waiting.length })
     renderControls()
     list.update(data.waiting, data.serverTime)
+    void refreshTotals()
   }
 
   function pauseQueueControls() {
@@ -497,16 +517,19 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   }
 
   async function refreshAfterSave() {
+    if (signedOut) return
     try {
       const { data, epoch } = await load()
       if (signedOut || epoch !== scopeVersion) return
       render(data)
+      live.accept(data)
       show('connection', '')
-      void refreshTotals()
     } catch (error) {
-      if (sessionError(error)) return
+      if (signedOut || sessionError(error)) return
       pauseQueueControls()
+      savedPendingRefresh = true
       show('connection', 'Saved. Refreshing the waiting list…')
+      live.retry()
     }
   }
 
@@ -519,9 +542,11 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
 
   async function switchScope(nextQueue, nextCounter) {
     if (activeRequest || signedOut) return
+    live.stop()
+    savedPendingRefresh = false
     const previous = scope()
     queueReady = false
-    snapshot = undefined
+    if (nextQueue !== queue) snapshot = undefined
     head = undefined
     activeVisit = undefined
     queue = nextQueue
@@ -539,13 +564,14 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
         updateLinks()
         render(response.data)
         show('connection', '')
-        void refreshTotals()
+        startLive(response.data)
       } catch (error) {
         if (epoch !== scopeVersion || sessionError(error)) return
         queue = previous.queue
         counter = previous.counter
         scopeVersion++
         show('connection', 'Could not switch. Reconnecting to your previous queue…')
+        startLive()
       }
     })
   }
@@ -555,7 +581,14 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   updateLinks()
   $('out').onclick = () => run($('out'), () => withStaffRequest(async () => {
     $('accountDialog').close()
-    if (hasServerSession) await api.signOut(staffKey)
+    if (hasServerSession) {
+      try {
+        await api.signOut(staffKey)
+      } catch (error) {
+        if (!sessionError(error)) stopSession('Signed out on this device. The server could not confirm sign-out.')
+        return
+      }
+    }
     stopSession()
   }))
 
@@ -683,7 +716,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
       try {
         await api.pause(staffKey, { queue, ...options })
       } catch (error) {
-        if ($('pauseDialog').open && error.status !== 401) {
+        if ($('pauseDialog').open && ![401, 403].includes(error.status)) {
           show('pauseError', error.message)
           return
         }
@@ -718,15 +751,45 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     }
   }
 
+  function startLive(initial) {
+    const epoch = scopeVersion
+    live = watch({
+      body: { view: 'staff', ...scope() },
+      staffKey,
+      initial,
+      busy: () => activeRequest,
+      offline() {
+        pauseQueueControls()
+        show('connection', 'Offline. The waiting list will refresh when you reconnect.')
+      },
+      async refresh() {
+        const version = actionVersion
+        const stale = () => signedOut || epoch !== scopeVersion || version !== actionVersion || activeRequest || !navigator.onLine
+        try {
+          const { data } = await load()
+          if (stale()) return false
+          render(data)
+          show('connection', '')
+          return data
+        } catch (error) {
+          if (stale() || sessionError(error)) return false
+          pauseQueueControls()
+          if (!savedPendingRefresh || !error.retryable) {
+            show('connection', error.message + (error.retryable ? ' Retrying…' : ''))
+          }
+          throw error
+        }
+      }
+    })
+  }
+
   resetTools()
   render(initialData)
-  void refreshTotals()
-  clock = setInterval(updateClock, 1000)
-  metricsTimer = setInterval(refreshTotals, 60000)
-  stopPoll = poll(load, ({ data, epoch }) => {
-    if (!signedOut && epoch === scopeVersion) render(data)
-  }, error => {
-    if (error.scopeVersion !== scopeVersion || sessionError(error)) return true
-    pauseQueueControls()
-  })
+  startLive(initialData)
+  clock = setInterval(() => {
+    updateClock()
+    if (snapshot && !document.hidden && (snapshot.metricsVersion !== metricsKey || serverNow() >= metricsDue)) {
+      void refreshTotals()
+    }
+  }, 1000)
 }

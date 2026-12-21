@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright'
 import { fixture } from './fixture.js'
@@ -173,6 +174,15 @@ try {
   assert.equal(await first.innerText('#accountLocation'), 'Annex')
   await first.click('#out')
   await first.getByRole('button', {name:'Sign in'}).waitFor()
+  const db = new DatabaseSync(app.database)
+  try {
+    db.exec("PRAGMA busy_timeout=5000; UPDATE staff_sessions SET expiresAt=unixepoch()-1 WHERE username='two'")
+    await second.getByRole('button', {name:'Sign in'}).waitFor()
+    await second.locator('#connection').getByText(/session ended/).waitFor()
+    assert.equal(await second.locator('#desk').isVisible(), false)
+  } finally {
+    db.close()
+  }
   console.log('Passed: P1 public display, private walk-in, deferral, two counters, camera and manual arrival, shift totals and pause')
 } finally {
   await browser.close()

@@ -162,7 +162,7 @@ export function mountServiceControls({ save, notify }) {
       ? waiting + ' waiting and ' + active + ' active across all counters'
       : 'All visits have finished')
 
-    // Keep the revision captured when editing began, even as the dashboard polls.
+    // Keep the original revision when another operator changes these settings.
     if (draft && !draft.saving && draft.revision !== revision) {
       if (draft.dialog) {
         show(draft.error, 'Another operator changed these settings. Close and reopen this form to review them.')

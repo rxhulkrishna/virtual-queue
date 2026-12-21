@@ -53,3 +53,26 @@ test('the HTTP boundary rejects invalid JSON objects and oversized UTF-8 payload
   assert.equal((await request(multibyte)).status, 413)
   assert.equal((await request('{}')).status, 200)
 })
+
+test('registered static files revalidate while HTML and private responses stay uncached', async t => {
+  const f = await fixture()
+  t.after(() => f.close())
+  const url = await f.start()
+  for (const path of ['/src/api/live.js', '/styles/main.css', '/vendor/jsqr.js']) {
+    const asset = await fetch(url + path)
+    assert.equal(asset.status, 200)
+    assert.equal(asset.headers.get('cache-control'), 'public, no-cache')
+    const tag = asset.headers.get('etag')
+    assert.ok(tag)
+    const cached = await fetch(url + path, { headers: { 'If-None-Match': tag } })
+    assert.equal(cached.status, 304)
+    assert.equal(await cached.text(), '')
+  }
+  const missing = await fetch(url + '/bad-path', { headers: { Accept: 'text/html' } })
+  assert.equal(missing.status, 404)
+  assert.equal(missing.headers.get('cache-control'), 'no-store')
+  assert.match(await missing.text(), /Page not found/i)
+  const api = await fetch(url + '/api/missing')
+  assert.equal(api.status, 404)
+  assert.equal((await api.json()).code, 'NOT_FOUND')
+})

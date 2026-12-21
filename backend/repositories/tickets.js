@@ -34,12 +34,19 @@ export function openRepository(file) {
     throw error
   }
 
+  const changes = db.prepare('SELECT total_changes() AS local, data_version AS external FROM pragma_data_version')
+  const live = db.prepare(`SELECT id, publicRevision, ticketRevision, staffRevision, metricsRevision,
+    CASE WHEN joinCodeExpiresAt > ? THEN joinCodeExpiresAt END AS codeExpiry,
+    (SELECT min(returnBy) FROM tickets WHERE queueId=queues.id AND status='called' AND returnBy > ?) AS nextReturn
+    FROM queues WHERE id=? AND enabled=1`)
   const waiting = `SELECT id,number,source,joinedAt,deferredAt FROM tickets
                    WHERE queueId=? AND status='waiting' ORDER BY position,id`
   const nextPosition = queue => get('SELECT coalesce(max(position),0)+1 AS next FROM tickets WHERE queueId=?', queue).next
   return {
     ...pilotQueries(db),
     read, write,
+    changes: () => changes.get(),
+    liveState: (queue, now) => live.get(now, now, queue),
     now: () => get('SELECT unixepoch() AS now').now,
     close: () => db.close(),
     active: (queue, counter) => get("SELECT * FROM tickets WHERE queueId=? AND counterId=? AND status IN ('called','arrived')", queue, counter),

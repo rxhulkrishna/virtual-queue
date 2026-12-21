@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 
 // Only registered paths reach the filesystem. Never resolve a client-supplied path.
@@ -16,6 +16,7 @@ for (const file of [
   'assets/fonts/ibm-plex-mono-medium-latin.woff2',
   'src/app.js',
   'src/api/api.js',
+  'src/api/live.js',
   'src/components/queueStats.js',
   'src/components/qr.js',
   'src/components/arrivals.js',
@@ -50,19 +51,24 @@ const mimeTypes = {
   '.woff2': 'font/woff2'
 }
 
-export async function serveAsset(path, response) {
-  if (vendor.has(path)) {
-    const contents = await readFile(vendor.get(path))
-    response.setHeader('Content-Type', mimeTypes['.js'])
-    response.end(contents)
-    return
+export async function serveAsset(path, request, response) {
+  let file = assets.get(path)
+  const library = vendor.get(path)
+  if (!file && !library) {
+    response.statusCode = 404
+    if (!request.headers.accept?.includes('text/html')) return response.end()
+    file = '404.html'
   }
-  const file = assets.get(path)
-  if (!file) {
-    response.writeHead(404).end()
-    return
+  const url = library ?? new URL('../../frontend/' + file, import.meta.url)
+  const extension = extname(url.pathname)
+  if (extension !== '.html') {
+    const { size, mtimeNs } = await stat(url, { bigint: true })
+    const etag = `W/"${size}-${mtimeNs}"`
+    response.setHeader('Cache-Control', 'public, no-cache')
+    response.setHeader('ETag', etag)
+    if (request.headers['if-none-match'] === etag) return response.writeHead(304).end()
   }
-  const contents = await readFile(new URL('../../frontend/' + file, import.meta.url))
-  response.setHeader('Content-Type', mimeTypes[extname(file)])
+  const contents = await readFile(url)
+  response.setHeader('Content-Type', mimeTypes[extension])
   response.end(contents)
 }

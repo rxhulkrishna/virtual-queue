@@ -70,7 +70,7 @@ export function createRouter(queue, staffAuth) {
       }
 
       let principal
-      if (path.startsWith('/api/staff/')) {
+      if (path.startsWith('/api/staff/') || (path === '/api/events' && body.view === 'staff')) {
         principal = staffAuth.identify(auth)
         if (!principal) {
           rateLimit('staff-unauthorized:' + address, 60, 60)
@@ -87,6 +87,16 @@ export function createRouter(queue, staffAuth) {
       if (principal && !principal.queues.includes(queueId)) fail(403, 'You do not have access to this queue.')
       const counter = slug(body.counter, 'counter')
       switch (path) {
+        case '/api/events': {
+          if (!['staff', 'display', 'ticket'].includes(body.view)) fail(400, 'Invalid live view.')
+          const key = body.view === 'ticket' ? ticketKey(body.key) : undefined
+          const scope = queue.subscription(body.view, queueId, counter, key)
+          if (principal?.tokenHash) {
+            scope.tokenHash = principal.tokenHash
+            scope.expiresAt = principal.expiresAt
+          }
+          return scope
+        }
         case '/api/queue': return queue.summary(queueId)
         case '/api/display': return queue.display(queueId, body.joinCode)
         case '/api/join':
@@ -99,7 +109,7 @@ export function createRouter(queue, staffAuth) {
         case '/api/ticket/action':
           if (!VISITOR_ACTIONS.includes(body.action)) fail(400, 'Invalid ticket action.')
           return queue.visitorAction(ticketKey(body.key), body.action)
-        case '/api/staff/queue': return queue.dashboard(queueId, counter)
+        case '/api/staff/queue': return queue.dashboard(queueId, counter, body.waitingVersion)
         case '/api/staff/intake': return queue.changeIntake(queueId, intakeChange(body))
         case '/api/staff/walk-in': return queue.walkIn(ticketKey(body.key), queueId)
         case '/api/staff/call':

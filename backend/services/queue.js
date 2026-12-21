@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { snapshot, sectionVersion } from './revisions.js'
 
 const RECEIPT_SECONDS = 86400
 const JOIN_CODE_SECONDS = 300
@@ -25,8 +26,7 @@ export function createQueue(repo, returnSeconds = 180) {
     return queue
   }
 
-  function getCounter(queue, slug) {
-    const counters = repo.counters(queue)
+  function getCounter(queue, slug, counters = repo.counters(queue)) {
     const counter = slug === undefined ? counters[0] : counters.find(c => c.slug === slug)
     if (!counter) throw new TicketUnavailable('Counter unavailable for this queue.')
     return counter
@@ -57,7 +57,7 @@ export function createQueue(repo, returnSeconds = 180) {
     const queue = getQueue(queueId)
     const counter = repo.namedCounter(ticket.counterId)
     const arrival = status === 'called' ? repo.arrivalByTicket(id) : null
-    return {
+    return snapshot(repo, 'ticket', {
       id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label,
       paused: Boolean(queue.paused), message: queue.pauseMessage,
       returnElapsed: status === 'called' && now >= returnBy,
@@ -69,7 +69,7 @@ export function createQueue(repo, returnSeconds = 180) {
       counterLabel: counter?.label ?? null,
       arrivalCode: arrival && arrival.expiresAt > now && arrival.usedAt === null ? arrival.code : null,
       current: repo.calls(queueId)[0]?.id ?? null
-    }
+    }, now)
   }
 
   function createTicket(key, source, queueId, joinCode) {
@@ -121,6 +121,21 @@ export function createQueue(repo, returnSeconds = 180) {
   }
 
   return {
+    subscription: (view, queueId, counter, key) => repo.read(() => {
+      const now = repo.now()
+      let expiresAt
+      if (view === 'ticket') {
+        const ticket = repo.find(hash(key))
+        requireShareable(ticket, now)
+        queueId = ticket.queueId
+        // Bound even a stream opened before the ticket is resolved. Reconnects
+        // repeat the private lookup and enforce the actual receipt expiry.
+        expiresAt = (ticket.resolvedAt ?? now) + RECEIPT_SECONDS
+      }
+      getQueue(queueId)
+      if (view === 'staff') getCounter(queueId, counter)
+      return { view, queueId, expiresAt, state: repo.liveState(queueId, now) }
+    }),
     queueProfiles: ids => repo.read(() => ids.map(id => getQueue(id)).map(({ id, label, location }) => ({ id, label, location }))),
     summary: (queueId = MAIN) => repo.read(() => {
       getQueue(queueId)
@@ -130,16 +145,18 @@ export function createQueue(repo, returnSeconds = 180) {
       const queue = getQueue(queueId)
       const { label, location, paused, pauseMessage, joinCodeRequired } = queue
       const count = repo.count(queueId)
-      return {
+      const now = repo.now()
+      return snapshot(repo, 'display', {
         queue: queueId, label, location, count, paused: Boolean(paused), intake: intakeStatus(queue, count),
         message: pauseMessage, calls: repo.calls(queueId), joinCodeRequired: Boolean(joinCodeRequired),
-        ...(joinCode !== undefined && { joinCodeValid: validJoinCode(queue, joinCode, repo.now()) })
-      }
+        ...(joinCode !== undefined && { joinCodeValid: validJoinCode(queue, joinCode, now) })
+      }, now)
     }),
-    dashboard: (queueId = MAIN, counterSlug) => repo.read(() => {
+    dashboard: (queueId = MAIN, counterSlug, previousWaitingVersion) => repo.read(() => {
       const queue = getQueue(queueId)
       const { label, location, paused, pauseMessage, joinCodeRequired } = queue
-      const counter = getCounter(queueId, counterSlug)
+      const counters = repo.counters(queueId)
+      const counter = getCounter(queueId, counterSlug, counters)
       const ticket = repo.active(queueId, counter.id)
       const serverTime = repo.now()
       let active = null
@@ -148,15 +165,19 @@ export function createQueue(repo, returnSeconds = 180) {
         active = { id, number, source, status, calledAt, returnBy, recalledAt, arrivedAt, resolvedAt,
           canMarkMissed: status === 'called' && serverTime >= returnBy }
       }
-      const waiting = repo.waiting(queueId).map(({ deferredAt, ...row }) => ({ ...row, canDefer: deferredAt === null }))
-      return {
-        current: ticket?.number ?? null, active, serverTime, waiting, intake: intakeStatus(queue, waiting.length),
+      const waitingVersion = sectionVersion(queueId, queue.waitingRevision)
+      const metricsVersion = sectionVersion(queueId, queue.metricsRevision)
+      const waiting = previousWaitingVersion === waitingVersion ? undefined :
+        repo.waiting(queueId).map(({ deferredAt, ...row }) => ({ ...row, canDefer: deferredAt === null }))
+      return snapshot(repo, 'staff', {
+        current: ticket?.number ?? null, active, serverTime, waiting, waitingVersion, metricsVersion,
+        intake: intakeStatus(queue, waiting?.length ?? repo.count(queueId)),
         queue: queueId, label, location, paused: Boolean(paused), message: pauseMessage, joinCodeRequired: Boolean(joinCodeRequired),
         counter: counter.slug,
-        counters: repo.counters(queueId).map(c => ({
+        counters: counters.map(c => ({
           id: c.slug, label: c.label, paused: Boolean(c.paused), active: c.active, status: c.status, busy: Boolean(c.busy)
         }))
-      }
+      }, serverTime)
     }),
     join: (key, queue = MAIN, joinCode) => repo.write(() => createTicket(key, 'visitor', queue, joinCode)),
     recover: key => repo.read(() => ticketView(repo.find(hash(key)))),

@@ -1,3 +1,5 @@
+import { api } from '../api/api.js'
+
 const renderings = new WeakMap()
 const QUIET_ZONE = 4
 const PIXELS_PER_MODULE = 6
@@ -12,14 +14,7 @@ export async function renderQr(container, value, { label = 'QR code' } = {}) {
   renderings.set(container, rendering)
   container.replaceChildren()
 
-  const response = await fetch('/api/qr', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(8000),
-    body: JSON.stringify({ value })
-  })
-  if (!response.ok) throw Error('Unable to generate a QR code.')
-  const { size, modules } = await response.json()
+  const { size, modules } = await api.qr(value)
   if (renderings.get(container) !== rendering) return
 
   const canvas = document.createElement('canvas')

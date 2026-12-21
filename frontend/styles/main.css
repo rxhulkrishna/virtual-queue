@@ -849,3 +849,31 @@ td.queue-empty:only-child {
   .ticketId { overflow-wrap: anywhere; }
   .wait::before { content: "Wait "; }
 }
+
+#liveStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: #875109;
+  font-size: .75rem;
+  font-weight: 500;
+}
+#liveStatus::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+}
+#liveStatus[data-state="live"] { color: var(--green); }
+#liveStatus[data-state="offline"] { color: var(--red); }
+button[aria-busy="true"] { cursor: progress; }
+.missing-page { max-width: 36rem; margin-block: 7vh; }
+.missing-page section { padding: clamp(20px,4vw,36px); }
+.missing-page strong { color: var(--blue); }
+.missing-page nav { margin-top: 8px; }
+@media (min-width: 771px) and (max-width: 1120px), (max-width: 510px) {
+  #liveStatus { width: 8px; overflow: hidden; gap: 0; }
+}

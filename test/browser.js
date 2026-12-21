@@ -16,7 +16,7 @@ async function session(path, mobile = false) {
   page.on('pageerror', e => errors.push(e.message))
   page.on('response', response => {
     const type = response.request().resourceType()
-    if (['script', 'stylesheet', 'image'].includes(type) && !response.ok()) {
+    if (['script', 'stylesheet', 'image'].includes(type) && !response.ok() && response.status() !== 304) {
       errors.push(type + ' failed: ' + new URL(response.url()).pathname)
     }
   })
@@ -103,16 +103,24 @@ try {
     ['verifyFromMenu', 'recall', 'missed', 'pauseCounter', 'transferTicket', 'cancel'])
   assert.equal(await staff.innerText('#recallHint'), 'Restart the three-minute return window')
   assert.ok(await staff.locator('#missed').isDisabled())
+  await recovered.route('**/api/ticket', route => route.abort())
   await staff.click('#recall')
   await staff.getByText('Recalled A001.').waitFor()
+  await recovered.getByText(/Last checked at/).waitFor()
+  await recovered.unroute('**/api/ticket')
+  await recovered.getByText(/Last checked at/).waitFor({state:'hidden'})
   await staff.click('#arrive')
   await recovered.getByText('Arrival recorded', {exact:true}).waitFor()
   await staff.click('#complete')
   await recovered.getByText('Visit complete').waitFor()
+  let receiptReads = 0
+  recovered.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/ticket') receiptReads++
+  })
   await staff.getByText('Call next · A002').waitFor()
   await staff.click('#call')
   await staff.getByText('Active ticket · A002').waitFor()
-  await recovered.getByText('Now serving · A002').waitFor()
+  await recovered.getByText('Visit complete').waitFor()
   assert.equal(await recovered.textContent('#number'), 'A001')
   await staff.click('#counterMenu')
   await staff.click('#cancel')
@@ -127,10 +135,7 @@ try {
   const bad = await session(url + '/ticket#' + 'a'.repeat(64))
   await bad.getByText('Ticket link unavailable').waitFor()
   assert.equal(await staff.textContent('#total'), '0')
-  await recovered.route('**/api/ticket', route => route.abort())
-  await recovered.getByText(/Last checked at/).waitFor()
-  await recovered.unroute('**/api/ticket')
-  await recovered.getByText(/Last checked at/).waitFor({state:'hidden'})
+  assert.equal(receiptReads, 0, 'Completed tickets stop following subsequent visits')
   const stale = await recovered.context().newPage()
   await stale.goto(link)
   await stale.getByText('Visit complete').waitFor()
@@ -153,6 +158,7 @@ try {
     await staff.locator('#missed:enabled').click()
     await recovered.getByText('Turn missed').waitFor()
     db.exec('UPDATE tickets SET resolvedAt=unixepoch()-86401 WHERE id=3')
+    await recovered.reload()
     await recovered.getByText('Ticket link expired').waitFor()
   } finally {
     db.close()

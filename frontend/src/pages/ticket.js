@@ -1,5 +1,5 @@
 import { api } from '../api/api.js'
-import { $, show, run, poll, setTicketState } from '../shared/ui.js'
+import { $, show, run, liveView, setTicketState } from '../shared/ui.js'
 import { formatTime, label } from '../shared/tickets.js'
 import { displayUrl, queueUrl, selectedQueue, ticketStorage } from '../shared/queueContext.js'
 import { confirmAction, copyLink } from '../shared/dialogs.js'
@@ -68,7 +68,7 @@ export function mountTicket() {
     setTicketState($('ticketPanel'), data.returnElapsed ? 'overdue' : data.status)
     show('status', title)
     show('position', detail)
-    show('serving', 'Now serving · ' + label(data.current))
+    show('serving', outcomes[data.status] ? '' : 'Now serving · ' + label(data.current))
     $('copy').disabled = false
     $('copy').hidden = false
     $('privateLinkNote').hidden = false
@@ -88,9 +88,8 @@ export function mountTicket() {
     updateQr(arrivalCode, 'Arrival QR for your called ticket')
   }
 
-  function onLoadError(error, stop) {
-    if ([400, 404, 410].includes(error.status)) {
-      stop()
+  function onLoadError(error) {
+    if (error.retryable === false) {
       ticket = null
       $('confirmDialog').close()
       show('number', '')
@@ -114,7 +113,7 @@ export function mountTicket() {
     return true
   }
 
-  poll(() => api.ticket(key), render, onLoadError)
+  const update = liveView({ view: 'ticket', key }, () => api.ticket(key), render, onLoadError, data => outcomes[data.status])
 
   for (const [id, action, permission] of [
     ['deferTicket', 'defer', 'canDefer'],
@@ -135,7 +134,7 @@ export function mountTicket() {
       })
       confirming = undefined
       if (!confirmed || !ticket?.[permission]) return
-      await run($(id), async () => render(await api.ticketAction(key, action)))
+      await run($(id), async () => update(await api.ticketAction(key, action)))
       if (moveFocus && document.activeElement === document.body) {
         const next = [$(id), $('leaveTicket'), $('joinAgain')].find(button => !button.closest('[hidden]') && !button.disabled)
         next?.focus()

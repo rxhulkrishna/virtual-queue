@@ -1,5 +1,5 @@
 import { api } from '../api/api.js'
-import { $, show, run, poll } from '../shared/ui.js'
+import { $, show, run, liveView } from '../shared/ui.js'
 import { label, token } from '../shared/tickets.js'
 import { mountQueueStats } from '../components/queueStats.js'
 import { entryRestriction, readJoinCode, selectedQueue, ticketStorage, ticketUrl } from '../shared/queueContext.js'
@@ -26,7 +26,8 @@ export function mountHome() {
     $('joinNotice').hidden = !notice
   }
 
-  poll(() => api.display(queue, readJoinCode().code), data => {
+  const { code } = readJoinCode()
+  liveView({ view: 'display', queue }, () => api.display(queue, code), data => {
     ready = true
     snapshot = data
     renderStats({ count: data.count, current: data.calls.length })
@@ -38,9 +39,9 @@ export function mountHome() {
     const numbers = data.calls.map(call => label(call.id))
     show('joinIntro', numbers.length ? 'Now serving ' + numbers.join(', ') : 'No active visits')
     renderAction()
-  }, () => {
+  }, error => {
     ready = false
-    show('homeState', 'Offline')
+    show('homeState', error.code === 'offline' ? 'Offline' : 'Unavailable')
     $('homeState').dataset.state = 'offline'
     renderAction()
   })

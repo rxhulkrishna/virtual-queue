@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
+import { createEvents } from './http/events.js'
+import { snapshotVersion } from './services/revisions.js'
 import { loadConfig } from './config/environment.js'
 import { serveAsset } from './http/assets.js'
 import { createRouter, fail } from './http/routes.js'
@@ -34,6 +37,13 @@ repository.write(() => repository.provision(pilot.queues))
 const staffAuth = createStaffAuth(repository, { staff: pilot.staff, staffKey })
 const route = createRouter(createQueue(repository, returnSeconds), staffAuth)
 
+const events = createEvents(repository)
+const errorCodes = {
+  400: 'INVALID_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND',
+  409: 'CONFLICT', 410: 'EXPIRED', 413: 'PAYLOAD_TOO_LARGE', 429: 'RATE_LIMITED',
+  500: 'INTERNAL_ERROR', 503: 'UNAVAILABLE'
+}
+
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Referrer-Policy', 'no-referrer')
@@ -42,21 +52,36 @@ const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0]
   try {
     if (req.method === 'GET') {
-      await serveAsset(path, res)
+      if (path.startsWith('/api/')) fail(404, 'Unknown request.')
+      await serveAsset(path, req, res)
       return
     }
     const body = await parseBody(req)
     const result = route(path, body, req.headers.authorization, req.socket.remoteAddress)
+    if (path === '/api/events') return events.subscribe(res, result)
+    if (path === '/api/staff/logout') events.logout()
+    if (result[snapshotVersion]) res.setHeader('X-Queue-Version', result[snapshotVersion])
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(result))
   } catch (err) {
-    res.statusCode = err.status || 500
+    if (res.headersSent) return res.destroy()
+    const status = err.status ?? (err.errcode === 5 || err.errcode === 6 ? 503 : 500)
+    res.statusCode = status
+    res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify({ error: err.status ? err.message : 'Queue unavailable. Try again.' }))
+    res.end(JSON.stringify({
+      error: err.status ? err.message : 'Queue unavailable. Try again.',
+      code: errorCodes[status] ?? 'INTERNAL_ERROR',
+      retryable: status === 429 || status >= 500,
+      requestId: randomUUID()
+    }))
   }
 })
 
-server.on('close', () => repository.close())
+server.on('close', () => {
+  events.close()
+  repository.close()
+})
 server.listen(port, host, () => {
   console.log('http://' + host + ':' + server.address().port)
 })

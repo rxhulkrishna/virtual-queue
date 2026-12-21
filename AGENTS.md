@@ -33,6 +33,8 @@
 
 ## Commits
 
+- Use descriptive branch names such as `iteration-2-performance`. Never prefix a branch name with `codex/`.
+
 - Use the [Conventional Commits format](CONTRIBUTING.md#commit-messages) for new commits. Use the scope for the affected area when it helps.
 
 ## Contest evidence

@@ -1,21 +1,52 @@
 import { API_BASE, REQUEST_TIMEOUT_MS } from '../config/client.js'
 
-async function post(path, body, staffKey) {
+export function request(body, staffKey, signal) {
   const headers = { 'Content-Type': 'application/json' }
   if (staffKey) headers.Authorization = 'Bearer ' + staffKey
+  return { method: 'POST', headers, body: JSON.stringify(body), signal }
+}
 
-  const response = await fetch(API_BASE + path, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+const messages = {
+  401: 'Sign in to continue.',
+  403: 'You do not have access to this queue.',
+  404: 'This item could not be found.',
+  429: 'Too many requests. Try again in a moment.',
+  503: 'Service is temporarily unavailable.'
+}
+
+export function connectionError(cause) {
+  const offline = !navigator.onLine
+  const timedOut = cause?.name === 'TimeoutError'
+  const message = offline ? 'You’re offline. Check your connection.'
+    : timedOut ? 'The server took too long to respond.' : 'Could not reach the server.'
+  return Object.assign(Error(message), {
+    code: offline ? 'offline' : timedOut ? 'timeout' : 'network', retryable: true
   })
-  const data = await response.json()
-  if (!response.ok) throw Object.assign(Error(data.error), { status: response.status })
+}
+
+async function post(path, body, staffKey) {
+  if (!navigator.onLine) throw connectionError()
+  let response, data
+  try {
+    response = await fetch(API_BASE + path, request(body, staffKey, AbortSignal.timeout(REQUEST_TIMEOUT_MS)))
+    data = await response.json()
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw connectionError(error)
+  }
+  if (!response.ok || !data || typeof data !== 'object') {
+    const status = response.ok ? 502 : response.status
+    const message = data?.error || messages[status] || 'The server could not complete the request.'
+    throw Object.assign(Error(message), {
+      status, code: data?.code || 'invalid_response', requestId: data?.requestId,
+      retryable: data?.retryable ?? (status >= 500 || status === 408 || status === 429)
+    })
+  }
+  Object.defineProperty(data, 'queueVersion', { value: response.headers.get('X-Queue-Version') })
   return data
 }
 
 export const api = {
+  qr: value => post('qr', { value }),
   summary: () => post('queue', {}),
   display: (queue, joinCode) => post('display', { queue, joinCode: joinCode || undefined }),
   join: (key, queue, joinCode) => post('join', { key, queue, joinCode: joinCode || undefined }),
@@ -24,7 +55,7 @@ export const api = {
   signIn: (username, password) => post('staff/login', { username, password }),
   signOut: staffKey => post('staff/logout', {}, staffKey),
   profile: staffKey => post('staff/profile', {}, staffKey),
-  dashboard: (staffKey, queue, counter) => post('staff/queue', { queue, counter }, staffKey),
+  dashboard: (staffKey, queue, counter, waitingVersion) => post('staff/queue', { queue, counter, waitingVersion }, staffKey),
   walkIn: (staffKey, key, queue) => post('staff/walk-in', { key, queue }, staffKey),
   call: (staffKey, { head, queue, counter, requestId }) => post('staff/call', { head, queue, counter, requestId }, staffKey),
   async transfer(staffKey, { id, queue, counter, destination, requestId }) {

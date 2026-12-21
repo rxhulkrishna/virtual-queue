@@ -1,4 +1,5 @@
-import { POLL_INTERVAL_MS } from '../config/client.js'
+import { watch } from '../api/live.js'
+import { connectionError } from '../api/api.js'
 
 export const $ = id => document.getElementById(id)
 export const show = (id, value) => {
@@ -26,38 +27,49 @@ export async function run(button, task) {
   busy = true
   version++
   button.disabled = true
+  button.setAttribute('aria-busy', 'true')
   show('error', '')
   try { await task() }
-  catch (err) { show('error', err.status === 409 ? err.message : err.message + ' Please retry.') }
+  catch (err) { show('error', err.message) }
   finally {
     busy = false
+    button.removeAttribute('aria-busy')
     button.disabled = false
   }
 }
 
-export function poll(load, render, onError) {
-  let polling = false
-  let stopped = false
-  function stop() {
-    stopped = true
-    clearInterval(timer)
+export function liveView(body, load, render, onError, terminal = () => false) {
+  function report(error) {
+    if (!onError?.(error)) show('connection', error.message + (error.retryable ? ' Retrying…' : ''))
   }
-  async function refresh() {
-    if (busy || polling || stopped) return
-    polling = true
-    const start = version
-    try {
-      const data = await load()
-      // Ignore reads started before the most recent user action.
-      if (stopped || start !== version) return
-      render(data)
-      show('connection', '')
-    } catch (err) {
-      if (stopped || start !== version) return
-      if (!onError?.(err, stop)) show('connection', err.message + ' Retrying…')
-    } finally { polling = false }
+
+  function display(data) {
+    render(data)
+    show('connection', '')
+    if (terminal(data)) live.stop()
   }
-  const timer = setInterval(refresh, POLL_INTERVAL_MS)
-  refresh()
-  return stop
+
+  const live = watch({
+    body,
+    busy: () => busy,
+    offline: () => report(connectionError()),
+    async refresh() {
+      const start = version
+      try {
+        const data = await load()
+        // Ignore reads started before the most recent user action.
+        if (start !== version || !navigator.onLine) return false
+        display(data)
+        return data
+      } catch (error) {
+        if (start !== version) return false
+        report(error)
+        throw error
+      }
+    }
+  })
+  return data => {
+    display(data)
+    live.accept(data)
+  }
 }

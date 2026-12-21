@@ -155,6 +155,10 @@ export function mountWaitingList(manage) {
   }
 
   return {
+    tick(now) {
+      serverTime = now
+      updateWaitTimes(list, now)
+    },
     reveal(id) {
       revealId = id
       revealTicket()
