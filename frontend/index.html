@@ -7,6 +7,8 @@
   <title>Virtual Queue</title>
   <link rel="stylesheet" href="/styles/main.css">
   <link rel="stylesheet" href="/styles/operations.css">
+  <link rel="stylesheet" href="/styles/announcements.css">
+  <link rel="stylesheet" href="/styles/visitorAlerts.css">
   <script type="module" src="/src/app.js"></script>
 </head>
 <body>
@@ -31,6 +33,35 @@
       </div>
     </div>
   </header>
+  <dialog id="voiceDialog" aria-labelledby="voiceTitle">
+    <div class="row between titlebar">
+      <h2 id="voiceTitle">Voice announcements</h2>
+      <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+    </div>
+    <form class="stack" id="voiceForm">
+      <label id="voiceOutputField">Play announcements on
+        <select id="voiceOutput">
+          <option value="staff">This device</option>
+          <option value="display">Public display</option>
+        </select>
+      </label>
+      <label class="voiceToggle">
+        <span id="voiceAutoLabel">Announce calls and recalls</span>
+        <input type="checkbox" role="switch" id="voiceAuto">
+      </label>
+      <p id="voiceHint"></p>
+      <div class="stack" id="voiceLocal">
+        <label>Voice<select id="voiceName"><option value="">Default English voice</option></select></label>
+        <label class="voiceRange">Volume<input type="range" min="10" max="100" step="5" id="voiceVolume"><output for="voiceVolume" id="volumeValue"></output></label>
+        <label class="voiceRange">Speed<input type="range" min="70" max="140" step="5" id="voiceRate"><output for="voiceRate" id="rateValue"></output></label>
+        <label class="voiceToggle">Chime before speaking<input type="checkbox" role="switch" id="voiceChime"></label>
+        <button type="button" class="btn" id="voiceTest" data-icon="speaker">Test announcement</button>
+      </div>
+      <p id="voiceMessage" role="status"></p>
+      <button class="btn primary" id="saveVoice">Save settings</button>
+    </form>
+  </dialog>
+
   <dialog id="helpDialog" aria-labelledby="helpTitle">
     <div class="row between titlebar">
       <h2 id="helpTitle">Queue help</h2>
@@ -142,7 +173,10 @@
           </div>
           <p class="row location" data-icon="pin"><span id="displayLocation"></span></p>
         </div>
-        <button class="btn" id="fullscreen" data-icon="full"><span>Fullscreen</span></button>
+        <div class="row displayTools">
+          <button class="btn" id="displayVoice" data-icon="speaker" aria-haspopup="dialog"><span id="displayVoiceLabel">Voice off</span></button>
+          <button class="btn" id="fullscreen" data-icon="full"><span>Fullscreen</span></button>
+        </div>
       </div>
       <div data-messages></div>
       <p id="displayNotice" class="notice" role="status"></p>
@@ -226,6 +260,7 @@
               <button class="btn grow" id="call" data-icon="bell" aria-describedby="callHint" disabled><span id="callLabel">Call next</span></button>
               <button class="btn grow" id="arrive" data-icon="check" hidden>Mark arrived</button>
               <button class="btn grow" id="complete" data-icon="check" hidden>Complete visit</button>
+              <button class="icon" id="announceAgain" data-icon="speaker" aria-label="Announce again" title="Announce again" hidden></button>
               <button class="icon" id="openArrival" data-icon="scan" data-open="staffArrival" aria-label="Verify arrival" title="Verify arrival" hidden></button>
               <button class="icon" id="counterMenu" data-icon="more" data-open="counterDialog" aria-label="Counter actions"></button>
             </div>
@@ -477,6 +512,9 @@
           </button>
           <button class="choice" id="editCapacity" data-icon="ticket" aria-haspopup="dialog">
             <span>Waiting capacity<small id="capacityHint"></small></span>
+          </button>
+          <button class="choice" id="voiceSettings" data-icon="speaker" aria-haspopup="dialog">
+            <span>Voice announcements<small id="voiceSummary"></small></span>
           </button>
           <button class="choice" id="closeIntake" data-icon="stop" aria-haspopup="dialog">
             <span>Stop accepting visitors<small>Keep serving existing tickets</small></span>

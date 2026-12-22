@@ -1,3 +1,4 @@
+import { mountAnnouncements } from '../components/announcements.js'
 import { icon } from '../components/icons.js'
 import { api } from '../api/api.js'
 import { $, show, liveView } from '../shared/ui.js'
@@ -7,6 +8,8 @@ import { renderQr } from '../components/qr.js'
 
 export function mountDisplay() {
   const queue = selectedQueue()
+  const voice = mountAnnouncements({ display: true, report: message => show('error', message) })
+  voice.selectQueue(queue)
   const { code } = readJoinCode()
   window.addEventListener('hashchange', () => location.reload())
   const button = $('fullscreen')
@@ -31,6 +34,7 @@ export function mountDisplay() {
   let renderedCalls
   let renderedJoin
   liveView({ view: 'display', queue }, () => api.display(queue, code), data => {
+    voice.updateDisplay(data)
     const restriction = entryRestriction(data)
     const state = restriction?.label || 'Live'
     show('displayState', state)

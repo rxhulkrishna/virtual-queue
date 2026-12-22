@@ -38,10 +38,19 @@ Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to 
 | `/api/staff/login`, `/api/staff/logout`, `/api/staff/profile` | Start or end a staff session and list accessible queues. |
 | `/api/staff/queue`, `/api/staff/walk-in` | Load scoped staff controls and create a walk-in that can be shared privately. |
 | `/api/staff/call`, `/api/staff/visit`, `/api/staff/check-in` | Assign the next ticket, update a visit or verify an arrival code. |
+| `/api/staff/announce` | Request display playback for a called ticket without restarting its return window. |
 | `/api/staff/intake` | Set a waiting limit, close entry, end an empty service or reopen it. |
 | `/api/staff/transfer` | Move a called or in-service ticket to a free, unpaused counter in the same queue. |
 | `/api/staff/pause`, `/api/staff/join-code`, `/api/staff/metrics` | Manage interruptions and short-lived entry, and read totals for a time window. |
 | `/api/qr` | Generate the QR matrix for a link or code. The browser renders and scans locally. |
+
+### Announcement delivery
+
+Send `announce: true` on `/api/staff/call` or on a recall through `/api/staff/visit` to request public display audio. Omitting the flag keeps the display silent. The request commits with the call or recall. Repeating the same call or recall creates no additional announcement.
+
+For manual playback, send `queue`, `counter`, the active ticket’s internal `id` and a fresh 64-character lowercase hexadecimal `requestId` to `/api/staff/announce`. Retry with the same ID after an uncertain response. The response `{"announced":true}` acknowledges the request. Playback depends on an enabled display with working audio. An assignment that is no longer called at that counter returns HTTP 409. Manual playback leaves the deadline, arrival code and shift statistics unchanged.
+
+The public display snapshot includes `serverTime` and `announcements`. Each event has a queue-local increasing `eventId`, public ticket `number`, counter `label`, `kind` (call, recall or manual) and `at` in Unix seconds. The response contains up to 64 events from the last 30 seconds in chronological order. Transfer, recall or leaving the called state retires previous events for the ticket. Ignore the initial backlog and previously handled IDs. Private ticket responses include `serverTime` and nullable `recalledAt` in Unix seconds so clients can detect an immediate recall even when the deadline stays the same.
 
 ### Arrival verification
 
@@ -62,7 +71,7 @@ POST JSON to `/api/events` using the same access rules as the corresponding read
 
 The response is `text/event-stream`. The initial `ready` event and each `change` carry only an opaque `version`. Compare it with the last snapshot’s `X-Queue-Version` header. A mismatch requires a fresh snapshot, including after reconnect or restart. An `expired` event prompts an access check. The server sends keepalive comments every 12 seconds. A single SQLite change probe runs while subscribers are present, including when another process writes to the database.
 
-Visible screens reconnect with increasing delays up to 30 seconds. If streaming fails, they check for changes every 3 seconds, or every 30 seconds for paused or counter-blocked views with no active visit and for ended service. Hidden tabs suspend updates. Returning to the tab or going online reconciles the current view. Finished tickets stop tracking other visits. Reopening a saved link checks whether the receipt is still available.
+Visible screens reconnect with increasing delays up to 30 seconds. If streaming fails, they check for changes every 3 seconds, or every 30 seconds for paused or counter-blocked views with no active visit and for ended service. Hidden tabs suspend updates unless a visitor has opted into alerts on an active ticket. Returning to the tab or going online reconciles the current view. Finished tickets stop tracking other visits. Reopening a saved link checks whether the receipt is still available.
 
 API errors return the HTTP status and JSON fields `error`, `code`, `retryable` and `requestId`. Automatic retries apply to reads. After a lost write response, use the original request key for actions that support replay. Staff access failures return the operator to sign-in. Unknown browser pages show a 404 with navigation. Static assets support ETag revalidation. HTML pages, streams and API data use `no-store`.
 
@@ -117,6 +126,16 @@ The pilot uses the current stack on a single host. The following upgrades are re
 | Data | SQLite on local disk | Choose managed PostgreSQL before running multiple app hosts. Use [row locks](https://www.postgresql.org/docs/current/explicit-locking.html) on a venue queue inside transactions and test simultaneous calls again. |
 | Staff identity | Configured individual accounts and expiring sessions, with a local demo key | Evaluate managed identity such as [Supabase Auth](https://supabase.com/docs/guides/auth) before a broader rollout. Preserve queue-scoped authorization. |
 | Verification | Node test runner and Playwright | Keep both suites and run them in CI on pull requests. Add cross-venue access tests before enabling another venue. |
+
+## Ticket alerts and voice announcements
+
+On a private ticket, open **Ticket alerts** and enable browser notifications, sound or vibration. Alerts cover reaching the front of the line, a call, recall and a change of counter. The optional reminder checks the current ticket once 30 seconds before the return deadline. With a shorter window the call itself is the alert. The browser stores preferences for that ticket and clears them when it sees a final outcome. Only the public number and instructions appear in notifications.
+
+Keep the ticket tab open. Browser permissions, background suspension and device audio settings can affect alerts. Closing the page stops them. If notifications are blocked, follow the live ticket or public display. Staff can still call a number aloud.
+
+In **Service controls → Voice announcements**, select the playback device and whether to announce calls and recalls automatically. Supported staff browsers default to automatic playback on this device. Voice, volume, speed and the chime are local to the selected queue and browser. Use **Test announcement** to check audio. The speaker on the called ticket repeats its number and counter without extending the deadline. **Recall** restarts the return window.
+
+For a shared speaker, choose **Public display** on each staff device. Open the same queue on one visible public display, select **Voice off**, enable playback and save. Repeat after reloading the display. Use its settings to test and adjust its speakers. Multiple enabled tabs in one browser profile coordinate playback. Separate devices do not share a browser lock, so enable only one display per room. The display skips the initial backlog and ignores events older than 15 seconds. Sending an announcement does not confirm that it was heard.
 
 ## Planned release scope
 
@@ -188,7 +207,7 @@ Each queue can set `allowJoinWhilePaused: true` to keep accepting visitors durin
 
 ### Database setup and migration
 
-Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 8 adds queue policies, counter closures, break details and revisions. It preserves existing tickets, pauses and queue limits. Schema version 7 adds queue revision counters and triggers for live updates. It preserves existing ticket numbers, links, counters and intake settings. Version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
+Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 9 adds display announcements and a queue-local revision for live playback. Existing visits retain their state and do not generate announcements on upgrade. Schema version 8 adds queue policies, counter closures, break details and revisions. It preserves existing tickets, pauses and queue limits. Schema version 7 adds queue revision counters and triggers for live updates. It preserves existing ticket numbers, links, counters and intake settings. Version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
 
 Schema version 5 adds the `ticket_transfers` history table. It stores each move’s ticket, queue, source, destination, time, hashed request ID and operator username (null for local-key access). Existing ticket rows are unchanged.
 

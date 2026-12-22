@@ -1,3 +1,4 @@
+import { mountAnnouncements } from '../components/announcements.js'
 import { api } from '../api/api.js'
 import { watch } from '../api/live.js'
 import { mountQueueStats } from '../components/queueStats.js'
@@ -113,6 +114,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   let confirming
   let transferTarget
   let receiptTimer
+  const voice = mountAnnouncements({ report: notify })
 
   function notify(message) {
     clearTimeout(receiptTimer)
@@ -194,6 +196,8 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
     list.destroy()
     tools.destroy()
     service.destroy()
+    voice.destroy()
+    $('announceAgain').onclick = null
     for (const id of ['queueChoices', 'branchChoices', 'counterChoices', 'transferChoices']) $(id).replaceChildren()
     $('queueSearch').oninput = null
     $('queueSearch').value = ''
@@ -345,6 +349,8 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
     }
     $('arrive').hidden = !called
     $('complete').hidden = !arrived
+    $('announceAgain').hidden = !called
+    $('announceAgain').disabled = !queueReady
     $('recall').hidden = !called
     $('missed').hidden = !called
     $('arrive').disabled = !queueReady
@@ -485,6 +491,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   function render(data) {
     savedPendingRefresh = false
     const previous = chosenCounter()
+    voice.selectQueue(data.queue)
     snapshot = data
     sampledAt = performance.now()
     queueReady = true
@@ -679,7 +686,29 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
     target?.focus()
   }
 
+  function playVisit(id) {
+    const valid = () => !signedOut && queueReady && activeVisit?.id === id && activeVisit.status === 'called'
+    if (valid()) void voice.speak(activeVisit.number ?? id, chosenCounter().label, undefined, valid)
+  }
+
+  $('announceAgain').onclick = async () => {
+    if (!queueReady || activeVisit?.status !== 'called') return
+    const id = activeVisit.id
+    if (voice.target === 'staff') {
+      voice.unlock()
+      playVisit(id)
+      return
+    }
+    await run($('announceAgain'), () => withStaffRequest(async () => {
+      await api.announce(staffKey, { id, ...scope(), requestId: token() })
+      notify('Announcement sent to the public display.')
+    }))
+    if (!signedOut) renderControls()
+  }
+
   $('call').onclick = async () => {
+    const output = voice.automatic
+    if (output === 'staff') voice.unlock()
     const moveFocus = document.activeElement === $('call')
     await run($('call'), () => withStaffRequest(async () => {
       const storage = storageKey('call')
@@ -687,7 +716,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
       sessionStorage.setItem(storage, requestId)
       let data
       try {
-        data = await api.call(staffKey, { head, ...scope(), requestId })
+        data = await api.call(staffKey, { head, ...scope(), requestId, announce: output === 'display' })
       } catch (error) {
         if ([400, 403, 404, 409].includes(error.status)) sessionStorage.removeItem(storage)
         throw error
@@ -695,6 +724,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
       sessionStorage.removeItem(storage)
       notify('Called ' + label(data.number ?? data.id) + '.')
       await refreshAfterSave()
+      if (output === 'staff') playVisit(data.id)
     }))
     if (signedOut) return
     renderControls()
@@ -703,13 +733,16 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
 
   async function act(button, action, message, id) {
     const moveFocus = document.activeElement === $(button)
+    const output = action === 'recall' && voice.automatic
+    if (output === 'staff') voice.unlock()
     await run($(button), () => withStaffRequest(async () => {
-      const data = await api.visit(staffKey, { id, action, ...scope() })
+      const data = await api.visit(staffKey, { id, action, ...scope(), announce: output === 'display' })
       if (['completed', 'missed', 'cancelled'].includes(action) && id === activeVisit?.id) {
         sessionStorage.removeItem(storageKey('call'))
       }
       notify(message + ' ' + label(data.number ?? data.id) + '.')
       await refreshAfterSave()
+      if (output === 'staff') playVisit(id)
     }))
     if (signedOut) return
     renderControls()

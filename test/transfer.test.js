@@ -37,6 +37,7 @@ async function servers(t) {
     return response.json()
   }
   await post('staff/transfer', move(1), 401)
+  await post('staff/announce', {}, 401)
   auth = (await post('staff/login', credentials)).token
   return { app, post, request }
 }
@@ -77,7 +78,9 @@ test('transfer preserves called and in-service tickets and records retries only 
   assert.equal(after.waiting[0].id, second.id)
   assert.equal((await post('staff/queue')).active, null)
   assert.deepEqual((await post('display')).calls, [{ id: number, counter: target, label: target }])
-  assert.deepEqual(await post('ticket', visitor), { ...prior, paused: true, counter: target, counterLabel: target })
+  const moved = await post('ticket', visitor)
+  assert.ok(moved.serverTime >= prior.serverTime)
+  assert.deepEqual(moved, { ...prior, serverTime: moved.serverTime, paused: true, counter: target, counterLabel: target })
   await post('staff/transfer', { ...transfer, destination: third }, 409)
   await post('staff/check-in', { code, counter: source }, 409)
   await post('staff/check-in', { code, counter: target })
@@ -121,4 +124,59 @@ test('competing transfers and calls cannot double-book or move the same active t
   assert.equal(dashboard.active.id, race[0].ok ? first.id : second.id)
   assert.deepEqual(dashboard.waiting.map(row => row.id), race[0].ok ? [second.id] : [])
   assert.equal((await post('staff/queue', { counter: winner })).active?.id, race[0].ok ? undefined : first.id)
+})
+
+test('display announcements are scoped, opt-in and retry safe across concurrent servers', async t => {
+  const { post, request } = await servers(t)
+  const visitor = { key: token() }
+  await post('join', { queue: 'sibling', key: token() })
+  const { id, number } = await post('join', visitor)
+  assert.notEqual(number, id)
+  const replay = { id, queue: 'main', counter: source, requestId: token() }
+  const board = async () => (await post('display')).announcements
+  const version = async path => (await request(path, visitor)).headers.get('x-queue-version')
+  const race = (path, body) => Promise.all([0, 1].map(i => post(path, body, 200, i)))
+  await post('staff/announce', replay, 409)
+  await post('staff/announce', { ...replay, queue: 'other' }, 403)
+  await post('staff/announce', { ...replay, requestId: 'bad' }, 400)
+  await post('staff/call', { head: id, announce: 'true' }, 400)
+  await race('staff/call', { head: id, requestId: token(), announce: true })
+  const initial = await post('display')
+  const [first] = initial.announcements
+  assert.deepEqual(initial.announcements, [{ eventId: 1, number, label: source, kind: 'call', at: first.at }])
+  assert.ok(first.at > 0 && first.at <= initial.serverTime)
+  assert.deepEqual((await post('display', { queue: 'sibling' })).announcements, [])
+  const before = await post('ticket', visitor)
+  assert.equal(before.recalledAt, null)
+  const displayVersion = await version('display')
+  const privateVersion = await version('ticket')
+  assert.deepEqual(await race('staff/announce', replay), [{ announced: true }, { announced: true }])
+  assert.notEqual(await version('display'), displayVersion)
+  assert.equal(await version('ticket'), privateVersion)
+  assert.equal((await post('ticket', visitor)).returnBy, before.returnBy)
+  assert.deepEqual((await board()).map(e => e.kind), ['call', 'manual'])
+  await post('staff/announce', { ...replay, counter: target }, 409)
+  await post('staff/announce', { ...replay, counter: target, requestId: token() }, 409)
+  await race('staff/visit', { id, action: 'recall', announce: true })
+  const [recall] = await board()
+  assert.equal(recall.at, (await post('ticket', visitor)).recalledAt)
+  assert.deepEqual((await board()).map(e => e.kind), ['recall'])
+  const [announcement, transfer] = await Promise.all([
+    request('staff/announce', { ...replay, requestId: token() }),
+    request('staff/transfer', move(id), 1)
+  ])
+  assert.ok([200, 409].includes(announcement.status))
+  assert.equal(transfer.status, 200)
+  assert.deepEqual(await board(), [])
+  await post('staff/transfer', move(id, target, source))
+  await post('staff/announce', replay)
+  assert.deepEqual(await board(), [])
+  await post('staff/announce', { ...replay, requestId: token() })
+  await post('staff/visit', { id, action: 'arrive' })
+  assert.deepEqual(await board(), [])
+  await post('staff/announce', { ...replay, requestId: token() }, 409)
+  const silent = await post('join', { key: token() })
+  await post('staff/call', { head: silent.id, counter: target })
+  await post('staff/visit', { id: silent.id, counter: target, action: 'recall' })
+  assert.deepEqual(await board(), [])
 })

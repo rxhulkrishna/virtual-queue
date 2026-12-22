@@ -38,7 +38,7 @@ export async function run(button, task) {
   }
 }
 
-export function liveView(body, load, render, onError, terminal = () => false) {
+export function liveView(body, load, render, onError, terminal = () => false, background) {
   function report(error) {
     if (!onError?.(error)) show('connection', error.message + (error.retryable ? ' Retrying…' : ''))
   }
@@ -50,7 +50,7 @@ export function liveView(body, load, render, onError, terminal = () => false) {
   }
 
   const live = watch({
-    body,
+    body, background,
     busy: () => busy,
     offline: () => report(connectionError()),
     async refresh() {

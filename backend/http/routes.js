@@ -32,6 +32,11 @@ function revision(value) {
   return value
 }
 
+function announcementFlag(value) {
+  if (value !== undefined && typeof value !== 'boolean') fail(400, 'Invalid announcement setting.')
+  return value === true
+}
+
 function intakeChange(body) {
   const { action, capacity, message } = body
   if (!INTAKE_ACTIONS.includes(action)) fail(400, 'Invalid intake action.')
@@ -131,7 +136,11 @@ export function createRouter(queue, staffAuth) {
         case '/api/staff/walk-in': return queue.walkIn(ticketKey(body.key), queueId)
         case '/api/staff/call':
           return queue.call(id(body.head), queueId, counter,
-            body.requestId === undefined ? undefined : ticketKey(body.requestId))
+            body.requestId === undefined ? undefined : ticketKey(body.requestId), announcementFlag(body.announce))
+        case '/api/staff/announce':
+          if (body.queue === undefined || !counter) fail(400, 'Specify the queue and counter.')
+          if (typeof body.requestId !== 'string' || !TICKET_KEY.test(body.requestId)) fail(400, 'Invalid announcement request ID.')
+          return queue.announce(id(body.id), queueId, counter, body.requestId)
         case '/api/staff/transfer': {
           const destination = slug(body.destination, 'destination counter')
           if (body.queue === undefined || !counter || !destination) fail(400, 'Specify the queue and both counters.')
@@ -140,7 +149,8 @@ export function createRouter(queue, staffAuth) {
         }
         case '/api/staff/visit':
           if (!VISIT_ACTIONS.includes(body.action)) fail(400, 'Invalid visit action.')
-          return queue.transition(id(body.id), body.action, queueId, counter)
+          if (body.announce && body.action !== 'recall') fail(400, 'Only recalls can trigger announcements.')
+          return queue.transition(id(body.id), body.action, queueId, counter, announcementFlag(body.announce))
         case '/api/staff/check-in':
           rateLimit('arrival:' + address + ':' + queueId, 60, 90)
           if (typeof body.code !== 'string' || !/^\d{8}$/.test(body.code)) {

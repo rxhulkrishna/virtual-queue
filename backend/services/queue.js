@@ -82,6 +82,7 @@ export function createQueue(repo, returnSeconds = 180) {
     const arrival = status === 'called' ? repo.arrivalByTicket(id) : null
     return snapshot(repo, 'ticket', {
       id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label,
+      recalledAt: ticket.recalledAt, serverTime: now,
       paused: Boolean(queue.paused), message: queue.pauseMessage,
       availability: availability(queue, repo.counters(queueId, now)),
       returnElapsed: status === 'called' && now >= returnBy,
@@ -174,6 +175,7 @@ export function createQueue(repo, returnSeconds = 180) {
       const count = repo.count(queueId)
       const now = repo.now()
       return snapshot(repo, 'display', {
+        announcements: repo.announcements(queueId, now), serverTime: now,
         availability: availability(queue, repo.counters(queueId, now)),
         queue: queueId, label, location, count, paused: Boolean(paused), intake: intakeStatus(queue, count),
         message: pauseMessage, calls: repo.calls(queueId), joinCodeRequired: Boolean(joinCodeRequired),
@@ -244,7 +246,7 @@ export function createQueue(repo, returnSeconds = 180) {
         return { intake: intakeStatus(getQueue(queueId), waiting) }
       })
     },
-    call(head, queueId = MAIN, counterSlug, requestId) {
+    call(head, queueId = MAIN, counterSlug, requestId, announce = false) {
       return repo.write(() => {
         const queue = getQueue(queueId)
         const counter = getCounter(queueId, counterSlug)
@@ -272,6 +274,7 @@ export function createQueue(repo, returnSeconds = 180) {
         const now = repo.now()
         const returnBy = now + (queue.returnSeconds ?? returnSeconds)
         repo.markCalled(id, counter.id, now, returnBy)
+        if (announce) repo.announce(queueId, counter.id, id, 'call', now)
         issueArrival(id, counter.id, now, returnBy)
         if (requestHash) repo.recordCall(requestHash, queueId, counter.id, id)
         return ticketNumber(repo.visit(id))
@@ -303,7 +306,26 @@ export function createQueue(repo, returnSeconds = 180) {
         return ticketNumber(visit)
       })
     },
-    transition(id, action, queueId = MAIN, counterSlug) {
+    announce(id, queueId, counterSlug, requestId) {
+      return repo.write(() => {
+        const counter = getCounter(queueId, counterSlug)
+        const keyHash = hash(requestId)
+        const prior = repo.announcementRequest(keyHash)
+        if (prior) {
+          if (prior.queueId !== queueId || prior.counterId !== counter.id || prior.ticketId !== id) {
+            throw new QueueChanged('This request ID was already used for another announcement.')
+          }
+          return { announced: true }
+        }
+        const active = repo.active(queueId, counter.id)
+        if (active?.id !== id || active.status !== 'called') {
+          throw new QueueChanged('This ticket is no longer waiting at this counter.')
+        }
+        repo.announce(queueId, counter.id, id, 'manual', repo.now(), keyHash)
+        return { announced: true }
+      })
+    },
+    transition(id, action, queueId = MAIN, counterSlug, announce = false) {
       return repo.write(() => {
         const counter = getCounter(queueId, counterSlug)
         const visit = scopedVisit(id, queueId, counter)
@@ -330,6 +352,7 @@ export function createQueue(repo, returnSeconds = 180) {
         } else if (action === 'recall') {
           const returnBy = now + (getQueue(queueId).returnSeconds ?? returnSeconds)
           repo.recall(id, now, returnBy)
+          if (announce) repo.announce(queueId, counter.id, id, 'recall', now)
           issueArrival(id, counter.id, now, returnBy)
         } else {
           repo.resolve(id, action, now)

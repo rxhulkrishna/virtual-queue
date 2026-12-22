@@ -7,6 +7,10 @@ const assets = new Map(pages.map(path => [path, 'index.html']))
 for (const file of [
   'styles/main.css',
   'styles/operations.css',
+  'styles/visitorAlerts.css',
+  'styles/announcements.css',
+  'src/components/visitorAlerts.js',
+  'src/components/announcements.js',
   'assets/ticket.svg',
   'assets/waves.svg',
   'assets/fonts/inter-regular.otf',

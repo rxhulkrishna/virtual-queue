@@ -35,7 +35,7 @@ export function openRepository(file) {
   }
 
   const changes = db.prepare('SELECT total_changes() AS local, data_version AS external FROM pragma_data_version')
-  const live = db.prepare(`SELECT id, publicRevision, ticketRevision, staffRevision, metricsRevision,
+  const live = db.prepare(`SELECT id, publicRevision, announcementRevision, ticketRevision, staffRevision, metricsRevision,
     CASE WHEN joinCodeExpiresAt > ? THEN joinCodeExpiresAt END AS codeExpiry,
     (SELECT min(returnBy) FROM tickets WHERE queueId=queues.id AND status='called' AND returnBy > ?) AS nextReturn,
     (SELECT min(c.resumeAt) FROM queue_counters qc JOIN counters c ON c.id=qc.counterId
@@ -54,6 +54,18 @@ export function openRepository(file) {
     active: (queue, counter) => get("SELECT * FROM tickets WHERE queueId=? AND counterId=? AND status IN ('called','arrived')", queue, counter),
     calls: queue => all(`SELECT t.number AS id,c.slug AS counter,c.label FROM tickets t JOIN counters c ON c.id=t.counterId
                          WHERE t.queueId=? AND t.status IN ('called','arrived') ORDER BY c.id`, queue),
+    announcements: (queue, now) => all(`SELECT a.eventId,t.number,c.label,a.kind,a.occurredAt AS at
+      FROM display_announcements a JOIN tickets t ON t.id=a.ticketId JOIN counters c ON c.id=a.counterId
+      WHERE a.queueId=? AND a.superseded=0 AND a.occurredAt>? AND t.status='called'
+        AND t.counterId=a.counterId AND t.queueId=a.queueId
+      ORDER BY a.eventId DESC LIMIT 64`, queue, now - 30).reverse(),
+    announcementRequest: hash => get('SELECT queueId,counterId,ticketId FROM display_announcements WHERE keyHash=?', hash),
+    announce(queue, counter, ticket, kind, now, requestHash = null) {
+      const { announcementRevision } = get(`UPDATE queues SET announcementRevision=announcementRevision+1
+        WHERE id=? RETURNING announcementRevision`, queue)
+      run(`INSERT INTO display_announcements(queueId,eventId,ticketId,counterId,kind,occurredAt,keyHash)
+        VALUES (?,?,?,?,?,?,?)`, queue, announcementRevision, ticket, counter, kind, now, requestHash)
+    },
     hasUnresolved: queue => Boolean(get("SELECT 1 FROM tickets WHERE queueId=? AND status IN ('waiting','called','arrived') LIMIT 1", queue)),
     count: queue => get("SELECT count(*) AS n FROM tickets WHERE queueId=? AND status='waiting'", queue).n,
     ahead: (queue, position) => get("SELECT count(*) AS n FROM tickets WHERE queueId=? AND status='waiting' AND position<?", queue, position).n,

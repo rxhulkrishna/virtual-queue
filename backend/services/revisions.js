@@ -6,7 +6,7 @@ export const snapshotVersion = Symbol('snapshotVersion')
 
 export function versionFor(state, view) {
   const parts = [epoch, state.id, view, state.publicRevision, state.nextResume]
-  if (view === 'display') parts.push(state.codeExpiry)
+  if (view === 'display') parts.push(state.codeExpiry, state.announcementRevision)
   else parts.push(state.ticketRevision, state.nextReturn)
   if (view === 'staff') parts.push(state.staffRevision, state.metricsRevision, ...state.overview)
   return createHash('sha256').update(parts.join('/')).digest('base64url').slice(0, 22)

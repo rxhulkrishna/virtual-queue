@@ -57,7 +57,10 @@ export const api = {
   profile: staffKey => post('staff/profile', {}, staffKey),
   dashboard: (staffKey, queue, counter, waitingVersion) => post('staff/queue', { queue, counter, waitingVersion }, staffKey),
   walkIn: (staffKey, key, queue) => post('staff/walk-in', { key, queue }, staffKey),
-  call: (staffKey, { head, queue, counter, requestId }) => post('staff/call', { head, queue, counter, requestId }, staffKey),
+  call: (staffKey, { head, queue, counter, requestId, announce }) =>
+    post('staff/call', { head, queue, counter, requestId, announce }, staffKey),
+  announce: (staffKey, { id, queue, counter, requestId }) =>
+    post('staff/announce', { id, queue, counter, requestId }, staffKey),
   async transfer(staffKey, { id, queue, counter, destination, requestId }) {
     const body = { id, queue, counter, destination, requestId }
     try {
@@ -68,7 +71,8 @@ export const api = {
       return post('staff/transfer', body, staffKey)
     }
   },
-  visit: (staffKey, { id, action, queue, counter }) => post('staff/visit', { id, action, queue, counter }, staffKey),
+  visit: (staffKey, { id, action, queue, counter, announce }) =>
+    post('staff/visit', { id, action, queue, counter, announce }, staffKey),
   checkIn: (staffKey, { code, queue, counter }) => post('staff/check-in', { code, queue, counter }, staffKey),
   pause: (staffKey, settings) => post('staff/pause', settings, staffKey),
   intake: (staffKey, { queue, action, revision, capacity, message }) =>

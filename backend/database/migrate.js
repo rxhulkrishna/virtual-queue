@@ -10,7 +10,8 @@ const migrations = [
   '005-ticket-transfers.sql',
   '006-queue-intake.sql',
   '007-live-revisions.sql',
-  '008-counter-operations.sql'
+  '008-counter-operations.sql',
+  '009-display-announcements.sql'
 ]
 
 export function migrate(db) {

@@ -48,7 +48,7 @@ async function stream(body, staffKey, controller, receive) {
   }
 }
 
-export function watch({ body, staffKey, refresh, initial, busy, offline }) {
+export function watch({ body, staffKey, refresh, initial, busy, offline, background }) {
   const badge = document.getElementById('liveStatus')
   const listeners = new AbortController()
   let snapshot = initial
@@ -61,7 +61,7 @@ export function watch({ body, staffKey, refresh, initial, busy, offline }) {
   let suspended = false
   let pendingVersion
   let forced = false
-  const paused = () => stopped || suspended || document.hidden || !navigator.onLine
+  const paused = () => stopped || suspended || (document.hidden && !background?.enabled) || !navigator.onLine
   const backoff = attempts => Math.min(1000 * 2 ** (attempts - 1), 30000)
 
   function status(state) {
@@ -218,6 +218,8 @@ export function watch({ body, staffKey, refresh, initial, busy, offline }) {
     resume()
   }, options)
   document.addEventListener('visibilitychange', resume, options)
+  background?.addEventListener('change', resume, options)
+  background?.addEventListener('refresh', () => scheduleRead(), options)
   resume()
   return { stop, accept, retry }
 }

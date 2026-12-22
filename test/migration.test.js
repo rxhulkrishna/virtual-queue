@@ -40,7 +40,7 @@ for (const version of [0, 1]) {
       repo.close()
     }
     const check = new DatabaseSync(file)
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 8)
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 9)
     assert.equal(check.prepare('SELECT status FROM tickets WHERE id=1').get().status, 'closed')
     check.close()
   })
@@ -225,5 +225,30 @@ test('version 7 upgrade preserves a paused counter and queue settings', t => {
     assert.equal(desk.intake.capacity, 3)
     queue.pause('main', 'counter-2', true)
     assert.equal(queue.display().availability.blocked, true)
+  } finally { repo.close() }
+})
+
+test('version 8 upgrade keeps the active visit silent until staff request an announcement', t => {
+  const dir = mkdtempSync(tmpdir() + '/queue-announcements-')
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = dir + '/legacy.sqlite'
+  const legacy = new DatabaseSync(file)
+  try {
+    for (const name of ['001-tickets.sql', '002-ticket-lifecycle.sql', '003-pilot-queues.sql',
+      '004-ticket-join-time.sql', '005-ticket-transfers.sql', '006-queue-intake.sql', '007-live-revisions.sql',
+      '008-counter-operations.sql']) {
+      legacy.exec(readFileSync(new URL('../backend/database/migrations/' + name, import.meta.url), 'utf8'))
+    }
+    legacy.exec(`PRAGMA user_version=8;
+      INSERT INTO tickets (request_hash,source,queueId,position,number,status,counterId,calledAt,returnBy)
+      VALUES ('synthetic','walk-in','main',1,42,'called',1,unixepoch(),unixepoch()+180);`)
+  } finally { legacy.close() }
+  const repo = openRepository(file)
+  try {
+    const queue = createQueue(repo)
+    assert.deepEqual(queue.display().announcements, [])
+    assert.equal(queue.dashboard().active.number, 42)
+    queue.announce(1, 'main', 'counter-1', randomBytes(32).toString('hex'))
+    assert.equal(queue.display().announcements[0].number, 42)
   } finally { repo.close() }
 })

@@ -1,0 +1,27 @@
+#ticketAlerts {
+  margin-top: 14px;
+  font-weight: 500;
+  width: 100%;
+  padding-block: 10px;
+  text-align: left;
+}
+#ticketAlerts > svg:first-child { color: var(--blue); }
+#ticketAlerts span { margin-left: auto; color: var(--sub); }
+#ticketAlerts span.enabled { color: var(--green); font-weight: 600; }
+#ticketAlertDialog label {
+  min-height: 48px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+#ticketAlertDialog input {
+  accent-color: var(--blue);
+  width: 18px;
+  height: 18px;
+  flex: none;
+  cursor: pointer;
+}
+#ticketAlertDialog small { display: block; margin-top: 2px; font-weight: 400; }
+#ticketAlertDialog .btn { width: 100%; margin-top: 18px; }
+#ticketAlertDialog p { margin-bottom: 8px; }
+#ticketAlertFeedback:not(:empty) { margin-top: 8px; }

@@ -3,6 +3,7 @@ import { $, show, run, liveView, setTicketState } from '../shared/ui.js'
 import { formatTime, label } from '../shared/tickets.js'
 import { displayUrl, queueUrl, selectedQueue, ticketStorage } from '../shared/queueContext.js'
 import { confirmAction, copyLink } from '../shared/dialogs.js'
+import { visitorAlerts } from '../components/visitorAlerts.js'
 import { createQrView } from '../components/arrivals.js'
 
 const outcomes = {
@@ -16,6 +17,7 @@ const outcomes = {
 export function mountTicket() {
   const key = location.hash.slice(1)
   let queue = selectedQueue()
+  const alerts = visitorAlerts()
   let lastChecked
   let ticket
   let confirming
@@ -32,6 +34,7 @@ export function mountTicket() {
   function render(data) {
     lastChecked = new Date()
     ticket = data
+    alerts.update(outcomes[data.status] ? null : data)
     if (confirming && !data[confirming]) $('confirmDialog').close()
     if (data.queue && data.queue !== queue) {
       queue = data.queue
@@ -94,6 +97,7 @@ export function mountTicket() {
   function onLoadError(error) {
     if (error.retryable === false) {
       ticket = null
+      alerts.update(null)
       $('confirmDialog').close()
       show('number', '')
       setTicketState($('ticketPanel'), 'unavailable')
@@ -116,7 +120,7 @@ export function mountTicket() {
     return true
   }
 
-  const update = liveView({ view: 'ticket', key }, () => api.ticket(key), render, onLoadError, data => outcomes[data.status])
+  const update = liveView({ view: 'ticket', key }, () => api.ticket(key), render, onLoadError, data => outcomes[data.status], alerts.background)
 
   for (const [id, action, permission] of [
     ['deferTicket', 'defer', 'canDefer'],

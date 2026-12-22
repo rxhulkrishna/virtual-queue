@@ -1,0 +1,48 @@
+#voiceForm label { display: grid; gap: 7px; }
+#voiceForm .voiceToggle, #voiceForm .voiceRange {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+#voiceForm .voiceRange { display: grid; grid-template-columns: 62px 1fr 48px; }
+.voiceRange output { text-align: right; font-variant-numeric: tabular-nums; color: var(--sub); }
+.voiceRange input { padding: 0; accent-color: var(--blue); cursor: pointer; }
+.voiceToggle input {
+  appearance: none;
+  background: #74829a;
+  padding: 3px;
+  width: 40px;
+  height: 24px;
+  border: 0;
+  border-radius: 15px;
+  flex-shrink: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.voiceToggle input::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+.voiceToggle input:checked { background: var(--blue); }
+.voiceToggle input:checked::before { transform: translateX(16px); }
+#voiceHint, #voiceMessage { color: var(--sub); font-size: .86rem; line-height: 1.5; }
+#voiceHint { margin-top: -8px; }
+#voiceMessage:empty { display: none; }
+#voiceLocal { border-top: 1px solid #dce3ef; padding-top: 16px; }
+.displayTools { flex-wrap: wrap; }
+#displayVoice[aria-pressed=true] { color: var(--blue); background: var(--light); }
+@media (max-width: 410px), (min-width: 771px) and (max-width: 1040px) {
+  .passFoot:has(#announceAgain:not([hidden])) { gap: 6px; padding-inline: 12px; }
+  #arrive { padding-inline: 5px; }
+  #arrive svg { display: none; }
+}
+@media (forced-colors: active) {
+  .voiceToggle input { appearance: auto; }
+  .voiceToggle input::before { display: none; }
+}
