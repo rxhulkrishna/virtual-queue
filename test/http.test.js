@@ -17,6 +17,8 @@ test('page routes serve the browser app and keep server files private', async t 
 
   for (const [path, type] of [
     ['/assets/waves.svg', 'image/svg+xml'],
+    ['/assets/voice-en.wav', 'audio/wav'],
+    ['/src/components/offlineVoice.js', 'text/javascript'],
     ['/src/components/choices.js', 'text/javascript'],
     ['/src/shared/dialogs.js', 'text/javascript'],
     ['/src/components/icons.js', 'text/javascript'],
@@ -26,10 +28,16 @@ test('page routes serve the browser app and keep server files private', async t 
     const response = await fetch(url + path)
     assert.equal(response.status, 200, path)
     assert.equal(response.headers.get('content-type').split(';')[0], type, path)
-    assert.ok((await response.arrayBuffer()).byteLength > 0)
+    const bytes = Buffer.from(await response.arrayBuffer())
+    assert.ok(bytes.length > 0)
+    if (type === 'audio/wav') {
+      assert.equal(bytes.toString('ascii', 0, 4), 'RIFF')
+      assert.equal(bytes.toString('ascii', 8, 12), 'WAVE')
+    }
   }
 
   for (const path of [
+    '/assets/voice-test.wav', '/frontend/assets/voice-en.wav', '/frontend/src/components/offlineVoice.js',
     '/backend/server.js', '/backend/config/environment.js', '/backend/database/migrations/001-tickets.sql',
     '/backend/database/migrations/004-ticket-join-time.sql', '/virtual-queue-preview.html',
     '/node_modules/jsqr/dist/jsQR.js', '/data/queue.sqlite', '/data/.local-staff-key', '/.env', '/package.json', '/test/fixture.js'
@@ -58,7 +66,9 @@ test('registered static files revalidate while HTML and private responses stay u
   const f = await fixture()
   t.after(() => f.close())
   const url = await f.start()
-  for (const path of ['/src/api/live.js', '/styles/main.css', '/vendor/jsqr.js']) {
+  for (const path of [
+    '/src/api/live.js', '/styles/main.css', '/vendor/jsqr.js', '/assets/voice-en.wav', '/src/components/offlineVoice.js'
+  ]) {
     const asset = await fetch(url + path)
     assert.equal(asset.status, 200)
     assert.equal(asset.headers.get('cache-control'), 'public, no-cache')

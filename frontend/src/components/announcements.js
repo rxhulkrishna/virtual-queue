@@ -1,3 +1,4 @@
+import { offlineVoice } from './offlineVoice.js'
 import { $, show } from '../shared/ui.js'
 import { openDialog } from '../shared/dialogs.js'
 import { label } from '../shared/tickets.js'
@@ -7,7 +8,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 export function mountAnnouncements({ display = false, report }) {
   const synth = window.speechSynthesis
-  const supported = Boolean(synth && window.SpeechSynthesisUtterance)
+  const native = Boolean(synth && window.SpeechSynthesisUtterance)
+  const supported = native || Boolean(window.AudioContext)
+  const voices = () => native ? synth.getVoices() : []
   const dialog = $('voiceDialog')
   const opener = $(display ? 'displayVoice' : 'voiceSettings')
   let queue, settings, audio, current, generation = 0
@@ -66,11 +69,37 @@ export function mountAnnouncements({ display = false, report }) {
 
   function stop() {
     generation++
-    if (current) {
-      const finish = current.onend
-      synth.cancel()
-      finish()
-    }
+    current?.()
+  }
+
+  async function browserVoice(text, prefs, available) {
+    const utterance = new SpeechSynthesisUtterance(text)
+    const voice = available.find(item => item.voiceURI === prefs.voice)
+    if (voice) utterance.voice = voice
+    utterance.lang = voice?.lang || 'en-US'
+    utterance.volume = prefs.volume / 100
+    utterance.rate = prefs.rate / 100
+    return new Promise(resolve => {
+      function finish(success) {
+        if (current !== cancel) return
+        clearTimeout(timeout)
+        current = null
+        resolve(success)
+      }
+      function cancel() {
+        finish(false)
+        synth.cancel()
+      }
+      current = cancel
+      let timeout = setTimeout(cancel, 2500)
+      utterance.onstart = () => {
+        clearTimeout(timeout)
+        timeout = setTimeout(cancel, 15000)
+      }
+      utterance.onend = () => finish(true)
+      utterance.onerror = () => finish(false)
+      try { synth.speak(utterance) } catch { finish(false) }
+    })
   }
 
   function speak(number, destination, prefs = settings, valid = () => true, test = false) {
@@ -78,39 +107,41 @@ export function mountAnnouncements({ display = false, report }) {
     const expires = Date.now() + 20000
     const error = () => {
       if (version !== generation) return
-      const message = 'Voice unavailable. Check your browser’s speech settings or call the ticket aloud.'
+      const message = audio?.state === 'suspended'
+        ? 'Audio is paused. Allow sound for this site and try again.'
+        : 'Couldn’t play the announcement. Check your audio output and try again.'
       if (dialog.open) show('voiceMessage', message)
       else report(message)
     }
+    const ready = () => version === generation && valid() && Date.now() <= expires
     async function play() {
-      if (version !== generation || !valid() || Date.now() > expires) return
-      if (!supported) return error()
+      if (!ready()) return
       if (prefs.chime) await chime(prefs.volume / 100)
-      if (version !== generation || !valid()) return
-      const spoken = [...label(number)].map(c => digits[c] ?? c).join(' ')
-      const utterance = new SpeechSynthesisUtterance(test ? 'This is a test announcement.' :
-        'Ticket number ' + spoken + ', please proceed to ' + destination + '.')
-      const voice = synth.getVoices().find(item => item.voiceURI === prefs.voice)
-      if (voice) utterance.voice = voice
-      utterance.lang = voice?.lang || 'en-US'
-      utterance.volume = prefs.volume / 100
-      utterance.rate = prefs.rate / 100
+      if (!ready()) return
+      const available = voices()
+      if (native && prefs.voice !== 'offline' && (available.length || !audio)) {
+        const spoken = [...label(number)].map(c => digits[c] ?? c).join(' ')
+        const text = test ? 'This is a test announcement.' :
+          'Ticket number ' + spoken + ', please proceed to ' + destination + '.'
+        if (await browserVoice(text, prefs, available).catch(() => false)) return
+      }
+      if (!ready()) return
+      if (!audio) return error()
+      const source = await offlineVoice(audio, number, destination, prefs)
+      if (!ready()) return
+      if (audio.state !== 'running') return error()
       await new Promise(resolve => {
-        current = utterance
-        const timeout = setTimeout(() => {
-          synth.cancel()
-          finish(true)
-        }, 15000)
-        function finish(failed) {
-          if (current !== utterance) return
-          clearTimeout(timeout)
-          current = null
-          if (failed) error()
+        const finish = () => {
+          if (current === cancel) current = null
           resolve()
         }
-        utterance.onend = () => finish(false)
-        utterance.onerror = () => finish(true)
-        try { synth.speak(utterance) } catch { finish(true) }
+        const cancel = () => {
+          source.stop()
+          finish()
+        }
+        source.onended = finish
+        source.start()
+        current = cancel
       })
     }
     sequence = sequence.then(() => navigator.locks
@@ -120,10 +151,12 @@ export function mountAnnouncements({ display = false, report }) {
 
   function listVoices() {
     const selected = $('voiceName').value || settings.voice
-    const voices = synth?.getVoices() || []
-    $('voiceName').replaceChildren(new Option('Default English voice', ''),
-      ...voices.map(v => new Option(v.name + ' (' + v.lang + ')', v.voiceURI)))
-    if (voices.some(v => v.voiceURI === selected)) $('voiceName').value = selected
+    const available = voices()
+    const options = available.map(v => new Option(v.name + ' (' + v.lang + ')', v.voiceURI))
+    if (window.AudioContext) options.unshift(new Option('English (offline)', 'offline'))
+    if (available.length || !options.length) options.unshift(new Option('Default English voice', ''))
+    $('voiceName').replaceChildren(...options)
+    if (options.some(option => option.value === selected)) $('voiceName').value = selected
   }
 
   function readForm() {

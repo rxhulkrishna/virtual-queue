@@ -11,6 +11,8 @@ for (const file of [
   'styles/announcements.css',
   'src/components/visitorAlerts.js',
   'src/components/announcements.js',
+  'src/components/offlineVoice.js',
+  'assets/voice-en.wav',
   'assets/ticket.svg',
   'assets/waves.svg',
   'assets/fonts/inter-regular.otf',
@@ -52,6 +54,7 @@ const mimeTypes = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml; charset=utf-8',
+  '.wav': 'audio/wav',
   '.otf': 'font/otf',
   '.woff2': 'font/woff2'
 }
