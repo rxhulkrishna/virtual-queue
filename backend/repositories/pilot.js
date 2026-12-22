@@ -18,9 +18,12 @@ export function pilotQueries(db) {
         if (existing && (existing.companyId !== queue.company || existing.locationId !== queue.location)) {
           throw Error('An existing queue ID cannot move to a different company or location')
         }
-        run(`INSERT INTO queues(id,companyId,locationId,label,joinCodeRequired) VALUES (?,?,?,?,?)
-             ON CONFLICT(id) DO UPDATE SET label=excluded.label,joinCodeRequired=excluded.joinCodeRequired,enabled=1`,
-        queue.id, queue.company, queue.location, queue.label, Number(queue.joinCodeRequired ?? false))
+        run(`INSERT INTO queues(id,companyId,locationId,label,joinCodeRequired,allowJoinWhilePaused,returnSeconds)
+             VALUES (?,?,?,?,?,?,?)
+             ON CONFLICT(id) DO UPDATE SET label=excluded.label,joinCodeRequired=excluded.joinCodeRequired,
+             allowJoinWhilePaused=excluded.allowJoinWhilePaused,returnSeconds=excluded.returnSeconds,enabled=1`,
+        queue.id, queue.company, queue.location, queue.label, Number(queue.joinCodeRequired ?? false),
+        Number(queue.allowJoinWhilePaused ?? false), queue.returnSeconds ?? null)
         for (const counter of queue.counters) {
           const { id } = get(`INSERT INTO counters(companyId,locationId,slug,label) VALUES (?,?,?,?)
                               ON CONFLICT(companyId,locationId,slug) DO UPDATE SET label=excluded.label RETURNING id`,
@@ -40,16 +43,20 @@ export function pilotQueries(db) {
     },
     queue: id => get(`SELECT q.*, l.label AS location FROM queues q
                       JOIN locations l ON l.companyId=q.companyId AND l.id=q.locationId WHERE q.id=? AND q.enabled=1`, id),
-    counters: queue => all(`SELECT c.id, c.slug, c.label, c.paused,
+    counters: (queue, now) => all(`SELECT c.id, c.slug, c.label, c.closed, c.reason, c.durationMinutes, c.resumeAt,
+                                  c.paused AND (c.resumeAt IS NULL OR c.resumeAt > ?) AS paused,
+                                  c.revision + (c.resumeAt IS NOT NULL AND c.resumeAt <= ?) AS revision,
                                   CASE WHEN t.queueId=qc.queueId THEN t.number END AS active,
                                   CASE WHEN t.queueId=qc.queueId THEN t.status END AS status,
                                   t.id IS NOT NULL AS busy
                            FROM queue_counters qc JOIN counters c ON c.id=qc.counterId
                            LEFT JOIN tickets t ON t.counterId=c.id AND t.status IN ('called','arrived')
-                           WHERE qc.queueId=? AND qc.enabled=1 ORDER BY c.id`, queue),
+                           WHERE qc.queueId=? AND qc.enabled=1 ORDER BY c.id`, now, now, queue),
     namedCounter: id => get('SELECT slug,label FROM counters WHERE id=?', id),
     queuePause: (queue, paused, message) => run('UPDATE queues SET paused=?,pauseMessage=? WHERE id=?', Number(paused), message, queue),
-    counterPause: (counter, paused) => run('UPDATE counters SET paused=? WHERE id=?', Number(paused), counter),
+    setCounter: (id, paused, closed, reason, duration, resumeAt, revision) =>
+      run(`UPDATE counters SET paused=?,closed=?,reason=?,durationMinutes=?,resumeAt=?,revision=? WHERE id=?`,
+        Number(paused), Number(closed), reason, duration, resumeAt, revision, id),
     setJoinCode: (queue, hash, expires) => run('UPDATE queues SET joinCodeHash=?, joinCodeExpiresAt=? WHERE id=?', hash, expires, queue),
     event: (queue, kind, now) => run('INSERT INTO queue_events(queueId,kind,occurredAt) VALUES (?,?,?)', queue, kind, now),
     metrics(queue, start, end) {

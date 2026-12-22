@@ -36,8 +36,12 @@ export function mountHome() {
     const state = entryRestriction(data)?.label || 'Open'
     show('homeState', state)
     $('homeState').dataset.state = state.toLowerCase()
-    const numbers = data.calls.map(call => label(call.id))
-    show('joinIntro', numbers.length ? 'Now serving ' + numbers.join(', ') : 'No active visits')
+    if (data.availability?.available === 0 && !entryRestriction(data)) {
+      show('joinIntro', 'Counters are on a break. You can join now and wait for service to resume.')
+    } else {
+      const numbers = data.calls.map(call => label(call.id))
+      show('joinIntro', numbers.length ? 'Now serving ' + numbers.join(', ') : 'No active visits')
+    }
     renderAction()
   }, error => {
     ready = false

@@ -40,7 +40,7 @@ for (const version of [0, 1]) {
       repo.close()
     }
     const check = new DatabaseSync(file)
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 7)
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 8)
     assert.equal(check.prepare('SELECT status FROM tickets WHERE id=1').get().status, 'closed')
     check.close()
   })
@@ -196,5 +196,34 @@ test('version 6 upgrade keeps paused intake and invalidates waiting rows only on
     assert.equal(queue.dashboard().waitingVersion, before.waitingVersion)
     queue.transition(1, 'defer')
     assert.notEqual(queue.dashboard().waitingVersion, before.waitingVersion)
+  } finally { repo.close() }
+})
+
+test('version 7 upgrade preserves a paused counter and queue settings', t => {
+  const dir = mkdtempSync(tmpdir() + '/queue-operations-')
+  t.after(() => rmSync(dir, { recursive: true }))
+  const file = dir + '/legacy.sqlite'
+  const legacy = new DatabaseSync(file)
+  try {
+    for (const name of ['001-tickets.sql', '002-ticket-lifecycle.sql', '003-pilot-queues.sql',
+      '004-ticket-join-time.sql', '005-ticket-transfers.sql', '006-queue-intake.sql', '007-live-revisions.sql']) {
+      legacy.exec(readFileSync(new URL('../backend/database/migrations/' + name, import.meta.url), 'utf8'))
+    }
+    legacy.exec(`PRAGMA user_version=7;
+      UPDATE counters SET paused=1 WHERE id=1;
+      UPDATE queues SET waitingCapacity=3;
+      INSERT INTO tickets (request_hash,source,queueId,position,number) VALUES ('synthetic','walk-in','main',1,1);`)
+  } finally { legacy.close() }
+  const repo = openRepository(file)
+  try {
+    const queue = createQueue(repo, 200)
+    const desk = queue.dashboard()
+    assert.equal(desk.counters[0].paused, true)
+    assert.equal(desk.availability.available, 1)
+    assert.equal(desk.waiting.length, 1)
+    assert.equal(desk.returnSeconds, 200)
+    assert.equal(desk.intake.capacity, 3)
+    queue.pause('main', 'counter-2', true)
+    assert.equal(queue.display().availability.blocked, true)
   } finally { repo.close() }
 })

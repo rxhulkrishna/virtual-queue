@@ -71,7 +71,7 @@ const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify({
       error: err.status ? err.message : 'Queue unavailable. Try again.',
-      code: errorCodes[status] ?? 'INTERNAL_ERROR',
+      code: err.publicCode ?? errorCodes[status] ?? 'INTERNAL_ERROR',
       retryable: status === 429 || status >= 500,
       requestId: randomUUID()
     }))

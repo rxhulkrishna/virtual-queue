@@ -76,8 +76,11 @@ export function mountTicket() {
     $('manageTicket').hidden = !data.canLeave && !data.canDefer
     $('deferTicket').hidden = !data.canDefer
     $('leaveTicket').hidden = !data.canLeave
-    $('ticketNotice').hidden = data.status !== 'waiting' || !data.paused
-    show('ticketNotice', data.message ? 'Calling is paused. ' + data.message : 'Calling is paused. Your place is saved.')
+    const countersStopped = data.availability?.available === 0
+    $('ticketNotice').hidden = data.status !== 'waiting' || !(data.paused || countersStopped)
+    show('ticketNotice', data.paused && data.message ? 'Calling is paused. ' + data.message
+      : countersStopped ? 'No counters are calling tickets right now. Your place is saved.'
+        : 'Calling is paused. Your place is saved.')
     show('deferHint', data.canDefer && Number.isInteger(data.deferAhead)
       ? 'Defer once to move to the back. About ' + data.deferAhead + ' ahead of you.'
       : data.canDefer ? 'Defer once to move to the back of the queue.' : '')

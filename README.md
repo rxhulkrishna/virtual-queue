@@ -43,13 +43,26 @@ Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to 
 | `/api/staff/pause`, `/api/staff/join-code`, `/api/staff/metrics` | Manage interruptions and short-lived entry, and read totals for a time window. |
 | `/api/qr` | Generate the QR matrix for a link or code. The browser renders and scans locally. |
 
+### Arrival verification
+
+Send the eight digits as a string to `/api/staff/check-in` with the selected `queue` and `counter`. The server keeps leading zeroes and checks the assignment and expiry before recording arrival. Repeating a successful check-in for the same active visit is safe.
+
+| HTTP status and code | Staff action |
+| --- | --- |
+| 400 `ARRIVAL_FORMAT` | Enter all eight digits. |
+| 409 `ARRIVAL_INVALID` | Check the code and try again. Unknown codes and codes outside the selected queue receive the same response. |
+| 409 `ARRIVAL_COUNTER` | Check the counter shown on the visitor’s ticket. The message does not identify the other visit. |
+| 409 `ARRIVAL_EXPIRED` | Recall once to issue a new code if available, or verify the visitor manually. |
+
+The verification dialog shows errors beside the field. A network failure leaves the code available for retry. Staff can still use the manual arrival option after checking the ticket.
+
 ### Live updates and recovery
 
 POST JSON to `/api/events` using the same access rules as the corresponding read. Use `{"view":"display","queue":"main"}` for the public display or join page, `{"view":"staff","queue":"main","counter":"counter-1"}` with staff authorization for the dashboard, or `{"view":"ticket","key":"…"}` for a private ticket. The server derives the ticket’s queue from its key. The browser uses a streaming fetch so secrets stay out of URLs.
 
 The response is `text/event-stream`. The initial `ready` event and each `change` carry only an opaque `version`. Compare it with the last snapshot’s `X-Queue-Version` header. A mismatch requires a fresh snapshot, including after reconnect or restart. An `expired` event prompts an access check. The server sends keepalive comments every 12 seconds. A single SQLite change probe runs while subscribers are present, including when another process writes to the database.
 
-Visible screens reconnect with increasing delays up to 30 seconds. If streaming fails, they check for changes every 3 seconds, or every 30 seconds for paused views with no active visit and for ended service. Hidden tabs suspend updates. Returning to the tab or going online reconciles the current view. Finished tickets stop tracking other visits. Reopening a saved link checks whether the receipt is still available.
+Visible screens reconnect with increasing delays up to 30 seconds. If streaming fails, they check for changes every 3 seconds, or every 30 seconds for paused or counter-blocked views with no active visit and for ended service. Hidden tabs suspend updates. Returning to the tab or going online reconciles the current view. Finished tickets stop tracking other visits. Reopening a saved link checks whether the receipt is still available.
 
 API errors return the HTTP status and JSON fields `error`, `code`, `retryable` and `requestId`. Automatic retries apply to reads. After a lost write response, use the original request key for actions that support replay. Staff access failures return the operator to sign-in. Unknown browser pages show a 404 with navigation. Static assets support ETag revalidation. HTML pages, streams and API data use `no-store`.
 
@@ -67,6 +80,16 @@ POST `queue`, the latest `revision` and an `action` to `/api/staff/intake`. The 
 | `open` | Reopen intake or restart service. Clears the intake message and preserves the capacity, pause settings, ticket numbers and history. |
 
 The close and end actions accept an optional public `message` of up to 160 characters. Queue pause remains independent. A paused queue cannot issue or call new tickets even after intake reopens.
+
+### Counter availability and breaks
+
+The display, private ticket and staff dashboard expose `availability` with `total`, `available`, `paused`, `closed`, `blocked` and `allowJoinWhilePaused`. An open counter serving a visitor counts as available for intake. It cannot take another call until free. By default, the server rejects new online and walk-in tickets when every assigned counter is paused or closed. Reopening a counter restores entry only when the queue is also open, unpaused and below capacity. Existing private links and retries keep their original tickets.
+
+POST to `/api/staff/pause` with a queue, counter and boolean `paused`. To close a counter send `paused: false` and `closed: true`. Send both as false to reopen it. A pause can include a staff-only `reason` of up to 160 characters and a whole-number `durationMinutes` from 1 to 1440. Omit the duration for a manual break. Staff reads include `resumeAt` in Unix seconds for timed breaks. The server checks time on every read and write, including after a restart.
+
+Use the counter’s `revision` (zero if absent) for edits. Timed breaks require it. Identical retries keep the original deadline. Send `confirmLast: false` until the operator confirms taking the last open counter offline. An unconfirmed transition or conflicting revision returns HTTP 409. A request without a counter still pauses or resumes the entire queue. An active visit can finish or transfer out of a closed counter.
+
+The staff dashboard also returns `returnSeconds` and an authorized `queues` list with branch details, counts, intake and availability. Changes to other authorized queues refresh the selector through the existing staff stream. Public screens receive no staff pause reasons.
 
 ### Ticket transfers
 
@@ -123,12 +146,15 @@ Open [the visitor page](http://127.0.0.1:3000/) and [staff access](http://127.0.
 
 ### Using the staff dashboard
 
-- Choose the queue beside the location and the counter on the blue ticket. The queue selector appears for accounts with multiple queues. The counter picker shows current visits and paused counters.
+- Select a branch or search by branch or queue name. The picker shows live waiting counts and entry status. The browser remembers the queue ID and checks it against the next sign-in’s authorized queues. An authorized `?q=` link takes priority. A single-queue account shows its location directly.
+- Select the counter name on the blue ticket to see current visits, closures and breaks. Use its pause shortcut for a manual break. Open **Counter actions → Counter settings** for a reason, timed break, closure or reopening. Changes affect every queue sharing that physical counter. The dashboard asks before taking the last open counter offline.
+- The desktop list adjusts its page size to the available height. Smaller devices and enlarged text can scroll to keep controls accessible.
 - Under **Service controls**, open **Waiting capacity** and set the maximum number of people waiting. Leave the field blank for unlimited entry. At capacity, new online joins and walk-ins stop until a waiting place opens. Reducing the limit keeps all existing tickets.
 - Use **Pause queue** for a temporary break. The pause button on the blue ticket affects just that counter. **Stop accepting visitors** lets staff finish the line. Once all visits are resolved, select **End service**. Select **Reopen service** when ready, or **Reopen intake** to resume entry before ending service.
-- **Add walk-in** opens the private ticket immediately. Copy the link, print the QR or give the visitor the ticket number. Reopen a waiting walk-in from its row menu or use the link for the most recent walk-in at the foot of the list. These sharing links stay in memory in the staff tab. They clear on sign-out, reload or a queue change. Staff cannot retrieve another session’s private links.
+- **Add walk-in** opens the private ticket immediately. Copy the link, print the QR or give the visitor the ticket number. Reopen a waiting walk-in from its row menu or use the link for the most recent waiting walk-in matching the current filters at the foot of the list. These sharing links stay in memory in the staff tab. They clear on sign-out, reload or a queue change. Staff cannot retrieve another session’s private links.
+- Choose **Print QR** after adding a walk-in to print a numbered ticket with its private tracking QR. **Join QR → Print QR** prints a public joining card instead. Short-lived joining cards include the expiry time. The button becomes available when the QR has loaded.
 - Filter the list by source or search by ticket number. The row menu shows the position in the full queue and offers **Defer once** and **Remove ticket**. Both require confirmation.
-- For a called ticket, use the scan button or open **Counter actions** and choose **Verify arrival**. Scan the QR and confirm the code, enter the eight digits, or mark arrival manually. The menu also offers recall, missed turns, pause, transfer and cancellation. Once service starts, the card shows elapsed service time and **Complete visit**.
+- For a called ticket, use the scan button or open **Counter actions** and choose **Verify arrival**. Scan the QR and confirm the code, enter the eight digits, or mark arrival manually. The menu also offers recall, missed turns, transfer, counter settings and cancellation. Once service starts, the card shows elapsed service time and **Complete visit**.
 - To move a called or in-service ticket, open the blue ticket’s three-dot menu, select **Transfer ticket**, choose an available counter and confirm. The visitor ticket and public display update on their next refresh. Your dashboard stays at the original counter, which is now free. The counter name dropdown only changes your view.
 - Open the profile for account details and **Sign out**. Visitor and public display links open in separate tabs so the staff session stays open. **Fullscreen** on the public display hides navigation.
 
@@ -145,7 +171,7 @@ const config = {
   queues: [{
     id: 'main', company: 'demo-company', location: 'demo-location',
     locationLabel: 'Demo location', label: 'General service',
-    joinCodeRequired: false,
+    joinCodeRequired: false, allowJoinWhilePaused: false, returnSeconds: 180,
     counters: [{id:'counter-1', label:'Counter 1'}, {id:'counter-2', label:'Counter 2'}]
   }],
   staff: [{username:'operator', password:process.env.PILOT_OPERATOR_PASSWORD, queues:['main']}]
@@ -158,9 +184,11 @@ unset PILOT_OPERATOR_PASSWORD
 
 Use a unique operator password of at least 16 characters. Supply configuration through the deployment's secret store and keep it out of Git. Set `joinCodeRequired` for a queue that uses staff-issued short-lived links. With that setting, staff select **Create join QR** on the dashboard. Issuing a code replaces the previous one for the queue. For unrestricted queues, **Join QR** shows the reusable link and offers **Create short-lived join QR**.
 
+Each queue can set `allowJoinWhilePaused: true` to keep accepting visitors during counter breaks. This requires at least one paused counter and never overrides a manual queue pause, closure or capacity limit. Set `returnSeconds` from 1 to 86400 to override `RETURN_WINDOW_SECONDS` for new calls and recalls in that queue. Supplying neither option keeps the default break policy and global return window.
+
 ### Database setup and migration
 
-Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 7 adds queue revision counters and triggers for live updates. It preserves existing ticket numbers, links, counters and intake settings. Version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
+Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 8 adds queue policies, counter closures, break details and revisions. It preserves existing tickets, pauses and queue limits. Schema version 7 adds queue revision counters and triggers for live updates. It preserves existing ticket numbers, links, counters and intake settings. Version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
 
 Schema version 5 adds the `ticket_transfers` history table. It stores each move’s ticket, queue, source, destination, time, hashed request ID and operator username (null for local-key access). Existing ticket rows are unchanged.
 

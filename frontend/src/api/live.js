@@ -129,7 +129,8 @@ export function watch({ body, staffKey, refresh, initial, busy, offline }) {
     clearTimeout(pollTimer)
     if (paused() || connected) return
     const active = snapshot?.active || snapshot?.calls?.length || ['called', 'arrived'].includes(snapshot?.status)
-    const idle = snapshot?.intake?.state === 'ended' || (snapshot?.paused && !active)
+    const idle = snapshot?.intake?.state === 'ended' ||
+      (!active && (snapshot?.paused || snapshot?.availability?.blocked))
     pollTimer = setTimeout(() => {
       if (!readFailures) scheduleRead()
       fallback()

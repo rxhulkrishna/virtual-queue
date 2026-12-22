@@ -614,6 +614,15 @@ body:has(dialog[open]) #receipt { opacity: 0; }
 .stat dd { font-weight: 600; }
 #arrivalForm { gap: 8px; }
 #staffArrivalCode { min-width: 0; letter-spacing: .08em; }
+#staffArrivalCode[aria-invalid="true"] { border-color: var(--red); outline-color: var(--red); }
+#arrivalError {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--red);
+  font-size: .875rem;
+}
+#arrivalError svg { margin-top: 1px; }
 #counterTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .counter { min-width: 0; }
 #callHint:not(:empty) { margin-top: 10px; }
@@ -648,6 +657,88 @@ td.queue-empty:only-child {
 #staff .passTop>.row { flex-wrap: nowrap; }
 #shareDialog .btn,#shiftDialog .btn,dialog .btn { overflow-wrap: anywhere; }
 .stack { grid-template-columns: minmax(0,1fr); }
+
+/* Keep the desk in the viewport when there is room. At larger text
+   sizes the sections can still grow and the page can scroll normally. */
+@media screen and (min-width: 771px) {
+  body:has(#desk:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  main:has(#desk:not([hidden])),#staff:has(#desk:not([hidden])) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  #desk { flex: 1; }
+  #desk .queue-column,#desk .summary {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+  }
+  .queue-column .foot { margin-top: auto; }
+  #line { --ticket-height: 64px; }
+  #line td:not(.queue-empty) { height: var(--row-height, var(--ticket-height)); }
+  #shiftChart {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  #shiftChart .plot { flex: 1; min-height: 44px; }
+  #staffNotice,#staff #messages>p { padding-block: 10px; margin-bottom: 14px; }
+  #staff .heading { margin-bottom: 22px; }
+  #staff .location { margin-top: 6px; }
+  main:has(#desk:not([hidden])) { padding-block: 26px; }
+}
+
+@media screen and (min-width: 771px) and (max-height: 920px) {
+  body:has(#desk:not([hidden])) header .shell { min-height: 68px; }
+  main:has(#desk:not([hidden])) { padding-block: 20px; }
+  #staff .heading { margin-bottom: 16px; }
+  #desk { row-gap: 18px; }
+  #desk .listHead { padding-block: 15px; }
+  #line { --ticket-height: 60px; }
+  #desk .passTop { padding-block: 18px; }
+  #desk .activeLabel { margin-top: 16px; }
+  #desk .passFoot { padding-block: 16px; }
+  #desk .summary { padding-block: 16px; }
+  #desk .metrics { margin-block: 14px; }
+  #desk .chartHead { padding-top: 14px; }
+}
+
+@media screen and (min-width: 771px) and (max-height: 840px) {
+  body:has(#desk:not([hidden])) header .shell { min-height: 60px; }
+  main:has(#desk:not([hidden])) { padding-block: 14px; }
+  #staff .heading { margin-bottom: 12px; }
+  #staffTitle { font-size: 1.625rem; }
+  #staff .location { margin-top: 4px; }
+  #staffNotice,#staff #messages>p { padding-block: 7px; margin-bottom: 10px; }
+  #desk { row-gap: 14px; }
+  #desk .listHead { padding-block: 11px; }
+  #desk th { height: 36px; }
+  #line { --ticket-height: 56px; }
+  #desk .foot { padding-block: 8px; min-height: 50px; }
+  #desk .passTop { padding-block: 13px; }
+  #desk .activeLabel { margin-top: 10px; }
+  #desk .num { font-size: 3.375rem; margin-bottom: 3px; }
+  #desk .passFoot { padding-block: 12px; }
+  #desk .summary { padding-block: 12px; }
+  #desk .metrics { margin-block: 9px; }
+  #desk .stat { gap: 1px; }
+  #desk .stat dd { font-size: 1.375rem; }
+  #desk .chartHead { padding-top: 9px; }
+  #shiftChart .plot { margin-top: 8px; min-height: 42px; }
+  #shiftChart:empty { min-height: 42px; }
+}
+
+@media screen and (min-width: 771px) and (max-height: 720px) {
+  #desk .summary { padding-block: 10px; }
+  #desk .metrics { margin-block: 6px; }
+  #desk .chartHead { padding-top: 6px; }
+  #desk .plot { min-height: 32px; }
+  #desk .plot.is-empty::after { bottom: 20%; }
+}
 
 @media(max-width:1100px) {
   .shell { width: 94%; }
@@ -810,12 +901,55 @@ td.queue-empty:only-child {
   * { transition: none!important; }
 }
 
+.paper-only { display: none; }
 @media print {
-  body:has(#shareDialog[open]) :is(.bar,.skip-link,#staff > :not(#shareDialog),#shareDialog button,#shareDialog a) {
-    display: none!important;
+  html:has(#shareDialog[open]), body:has(#shareDialog[open]) {
+    background: white;
+    margin: 0;
+    padding: 0;
+    height: auto;
+    overflow: visible;
   }
-  #shareDialog[open] { box-shadow: none; position: static; }
-  #shareDialog::backdrop { background: white; }
+  body:has(#shareDialog[open]) :is(.bar,.skip-link,#staff > :not(#shareDialog)),
+  #shareDialog[open] > .titlebar, #shareDialog[open] > .stack > :not(.paper-ticket),
+  #shareDialog[open]::backdrop { display: none!important; }
+  body:has(#shareDialog[open]) :is(main,#staff,#shareDialog[open]) {
+    width: 100%;
+    max-width: none;
+    position: static;
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  #shareDialog[open] > .stack { display: block; padding: 7mm 2mm 0; }
+  .paper-ticket {
+    --hole: white;
+    width: min(100%, 104mm);
+    margin-inline: auto;
+    overflow: hidden;
+    break-inside: avoid;
+    background: linear-gradient(116deg,#1b46c9,#2958e2 64%,#3468ef);
+    color: white;
+    border-radius: 4mm;
+    text-align: center;
+    font-size: 11pt;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .paper-only { display: block; }
+  .paper-ticket .passTop { padding: 6mm 5mm; }
+  #paperNumber { font-size: 49pt; margin: 2mm 0; }
+  [data-kind="join"] #paperNumber { font-size: 24pt; }
+  #paperLocation { font-weight: 600; }
+  .paper-guide { padding: 5mm 6mm 3mm; }
+  .paper-guide strong { font-size: 14pt; }
+  .paper-ticket p { color: white; font-size: 10pt; margin-top: 1mm; text-wrap: balance; }
+  .paper-ticket .qr-image { width: min(85%,50mm); }
+  #paperNote { margin: 0; padding: 4mm 6mm 6mm; }
 }
 
 /* Let the list respond to the space available at the reader's text size. */

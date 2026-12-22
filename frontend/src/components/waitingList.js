@@ -3,7 +3,7 @@ import { $, show } from '../shared/ui.js'
 import { renderChoices } from './choices.js'
 import { icon } from './icons.js'
 
-const PAGE_SIZE = 8
+const STACKED_PAGE_SIZE = 8
 const sources = [
   { id: 'all', label: 'All tickets', icon: 'ticket' },
   { id: 'visitor', label: 'Online', icon: 'phone' },
@@ -63,7 +63,7 @@ function updateWaitTimes(list, now) {
   }
 }
 
-export function mountWaitingList(manage) {
+export function mountWaitingList(manage, onMatches) {
   const list = $('line')
   const search = $('search')
   const filter = $('filterSource')
@@ -73,6 +73,7 @@ export function mountWaitingList(manage) {
   let revealId
   let enabled = false
   let offset = 0
+  let pageSize = STACKED_PAGE_SIZE
   let lastPage
 
   function render() {
@@ -80,10 +81,11 @@ export function mountWaitingList(manage) {
     const matches = tickets.filter(ticket =>
       (source === 'all' || ticket.source === source) && label(ticket.number ?? ticket.id).includes(query)
     )
+    onMatches(matches)
     const count = matches.length
-    const lastOffset = Math.max(0, Math.ceil(count / PAGE_SIZE) - 1) * PAGE_SIZE
+    const lastOffset = Math.max(0, Math.ceil(count / pageSize) - 1) * pageSize
     offset = Math.max(0, Math.min(offset, lastOffset))
-    const end = Math.min(count, offset + PAGE_SIZE)
+    const end = Math.min(count, offset + pageSize)
     const visible = matches.slice(offset, end)
 
     filter.classList.toggle('selected', source !== 'all')
@@ -135,7 +137,7 @@ export function mountWaitingList(manage) {
     revealId = undefined
     search.value = ''
     source = 'all'
-    offset = Math.floor(index / PAGE_SIZE) * PAGE_SIZE
+    offset = Math.floor(index / pageSize) * pageSize
     render()
   }
 
@@ -144,13 +146,38 @@ export function mountWaitingList(manage) {
     render()
   }
 
+  function fitPage() {
+    const height = parseFloat(getComputedStyle(list).getPropertyValue('--ticket-height'))
+    const bottom = parseFloat(getComputedStyle($('main')).paddingBottom)
+    const available = document.documentElement.clientHeight - list.getBoundingClientRect().top - window.scrollY
+      - footer.offsetHeight - bottom - 2
+    const size = height ? Math.max(1, Math.floor(available / height)) : STACKED_PAGE_SIZE
+    if (height) {
+      const rowHeight = Math.max(height, Math.floor(available / size))
+      list.style.setProperty('--row-height', rowHeight + 'px')
+    }
+    if (size === pageSize) return
+    // Keep the focused ticket on screen when a resize changes page boundaries.
+    const focused = document.activeElement.closest('#line tr')
+    const anchor = offset + (focused?.sectionRowIndex ?? 0)
+    pageSize = size
+    offset = Math.floor(anchor / size) * size
+    render()
+  }
+
+  const footer = $('desk').querySelector('.foot')
+  const layout = new ResizeObserver(fitPage)
+  for (const element of document.querySelectorAll('.bar, #staff .heading, #messages, #staffNotice, .listHead, #desk thead, #desk .foot')) {
+    layout.observe(element)
+  }
+  window.addEventListener('resize', fitPage)
   search.oninput = firstPage
   $('prevPage').onclick = () => {
-    offset -= PAGE_SIZE
+    offset -= pageSize
     render()
   }
   $('nextPage').onclick = () => {
-    offset += PAGE_SIZE
+    offset += pageSize
     render()
   }
 
@@ -182,6 +209,8 @@ export function mountWaitingList(manage) {
       firstPage()
     },
     destroy() {
+      layout.disconnect()
+      window.removeEventListener('resize', fitPage)
       search.oninput = null
       $('filterChoices').replaceChildren()
       $('prevPage').onclick = null

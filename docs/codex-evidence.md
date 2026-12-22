@@ -121,3 +121,27 @@ The intermediate workshop stage names were unavailable, so these results are lis
 - **Verification.** All 23 Node tests and seven Chromium scripts passed locally. Coverage included upgrade from schema 6, rollback, 12 concurrent display streams, two server processes, return and join-code deadlines, private recovery, transfer, staff expiry, failed refresh after a successful write, simulated offline and hidden tabs, blocked streaming, HTTP 503 recovery and process restart. A browser assertion originally counted HTTP 304 cache revalidation as a failed resource. The updated assertion accepts 304 and continues to reject actual failures.
 - **Interface review.** Checked the connection indicator in the existing staff header, narrow layouts down to 320 px and navigation from a missing page. Completed tickets retain the receipt and omit the changing now-serving number.
 - **Limits.** Synthetic local traffic only. The GitHub Actions workflow has not run on a hosted runner. No production proxy, hosted deployment or physical-device test was performed.
+
+## 2026-12-21 · Iteration 3 counter operations and QR printing
+
+- **Human decision.** Keep the approved ticket style, make counter availability clear, fit the dashboard on laptops and carry the visitor ticket design into Print QR. Company onboarding and deployment stay out of scope.
+- **Approach.** GPT-6 in Codex split work across server, staff controls and dashboard layout, then integrated the screens and checked the resulting workflows in Chromium. The exact variant and reasoning effort were unavailable. Database revisions protect conflicting edits and let time-based breaks expire across restarts. The print layout reuses the existing QR canvas so it has the same destination as the on-screen link.
+- **Server checks.** All 26 Node tests passed on Node 24.15.0. These included migration from schema 7 with a paused counter, competing counter changes, replay of a timed break, preservation of existing visits, and entry rules while queues are manually paused or closed.
+- **Browser checks.** All nine Chromium scripts passed. Verified queue and branch search, live counts, access after switching accounts, counter closure and timed reopening, a two-minute call and recall, private recovery and zero new idle requests over 6.2 seconds. A layout assertion initially selected the hidden visitor ticket footer. Scoping it to the dashboard verified the actual counter controls, paging and chart at 1280×720, 1024×768, 1366×768, 1440×900 and 1440×960. The multi-queue layout fit widths down to 320 px. The print and operations scripts passed again after adding mobile, recall and failed-QR checks.
+- **Print review.** Inspected a rendered blue walk-in ticket and decoded all three PDF outputs after rasterization. Each was one A4 page. Walk-ins used a private ticket link, reusable cards used the join page and timed cards used a join code with its expiry shown. A failed QR request left copying available and printing disabled.
+- **Limits.** Used synthetic data and temporary databases. The timed-break browser check shortened its deadline in the isolated database. No physical printer, real venue or production deployment was tested.
+
+- **Counter menu follow-up.** The user chose the blue card shortcut for quick pause and resume. Removed the duplicate menu action and kept Counter settings. All 26 Node tests and nine Chromium scripts passed again, including menu contents, quick resume, last-counter confirmation and transfer availability.
+
+- **Walk-in sharing follow-up.** The footer retained the latest private link after the waiting list emptied. It now follows waiting walk-ins matching the active filters. Added checks for calling the last walk-in and clearing an empty search. All 26 Node tests and nine Chromium scripts passed on isolated data.
+
+## 2026-12-22 · Waiting capacity field
+
+- The user requested a clear button instead of spinner arrows. GPT-6 in Codex retained numeric validation and verified the dialog in Chromium. Exact reasoning effort was unavailable.
+- All 26 Node tests and nine browser scripts passed on isolated data. Mouse and keyboard clearing restored input focus, Cancel preserved the saved limit and saving an empty field removed it.
+
+## 2026-12-22 · Arrival verification feedback
+
+The user asked for clearer guidance after staff entered an incorrect arrival code. GPT-6 in Codex coordinated server and browser changes because the dialog needs to distinguish recoverable errors while keeping other queues private. The exact model variant and reasoning effort were unavailable.
+
+After correcting two missing imports in the privacy test, all 27 Node tests and nine Chromium workflows passed using isolated databases. Checks covered malformed input, selection and editing after an incorrect code, wrong counters, cross-queue privacy, expiry, manual arrival and QR verification. The arrival workflow passed again with additional offline and reconnect assertions. These were automated checks with simulated visitors.

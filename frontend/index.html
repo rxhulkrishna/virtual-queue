@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#2554dc">
   <title>Virtual Queue</title>
   <link rel="stylesheet" href="/styles/main.css">
+  <link rel="stylesheet" href="/styles/operations.css">
   <script type="module" src="/src/app.js"></script>
 </head>
 <body>
@@ -165,10 +166,15 @@
             <h1 id="staffTitle" tabindex="-1">Staff sign-in</h1>
             <span class="badge" id="queueState" hidden>Connecting</span>
           </div>
-          <div class="row location" data-icon="pin">
-            <span id="staffQueueName"></span>
-            <span id="queuePicker" hidden>
-              <button class="icon flat" id="staffQueue" data-open="queueDialog" data-icon="down" aria-label="Choose a queue"></button>
+          <div class="row location" id="queuePicker" hidden>
+            <span class="row" id="singleQueue" data-icon="pin"><span id="singleQueueName"></span></span>
+            <span class="row" id="queueSelectors">
+              <button class="row" id="staffBranch" data-open="branchDialog" data-icon="pin">
+                <span class="sr">Choose a branch</span><span id="staffBranchName"></span><span data-icon="down"></span>
+              </button>
+              <button class="row" id="staffQueue" data-open="queueDialog" data-icon="ticket">
+                <span class="sr">Choose a queue</span><span id="staffQueueName"></span><span data-icon="down"></span>
+              </button>
             </span>
           </div>
         </div>
@@ -312,12 +318,23 @@
           <div class="options" id="transferChoices"></div>
         </div>
       </dialog>
+      <dialog id="branchDialog" aria-labelledby="branchChoicesTitle">
+        <div class="row between titlebar">
+          <h2 id="branchChoicesTitle">Choose a branch</h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <div class="options" id="branchChoices"></div>
+      </dialog>
       <dialog id="queueDialog" aria-labelledby="queueChoicesTitle">
         <div class="row between titlebar">
           <h2 id="queueChoicesTitle">Choose a queue</h2>
           <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
         </div>
+        <label class="field" data-icon="search">
+          <input type="search" id="queueSearch" placeholder="Search queues or branches" aria-label="Search queues or branches" autocomplete="off" autofocus>
+        </label>
         <div class="options" id="queueChoices"></div>
+        <p id="queueNoMatch" role="status" hidden>No queues match your search.</p>
       </dialog>
       <dialog id="counterDialog" aria-labelledby="counterActionsTitle">
         <div class="row between titlebar">
@@ -336,12 +353,30 @@
           <button class="choice" id="missed" data-icon="clock" aria-describedby="counterDeadline" disabled hidden>
             <span>Mark missed<small id="missedHint">Available after the return window</small></span>
           </button>
-          <button class="choice" id="pauseCounter" data-icon="pause">
-            <span><span id="pauseCounterLabel">Pause counter</span><small id="pauseCounterHint">Keep the current visit open</small></span>
-          </button>
           <button class="choice" id="transferTicket" data-icon="counter" data-open="transferDialog" hidden>Transfer ticket</button>
           <button class="choice" id="cancel" data-icon="close" hidden><span id="cancelLabel">Cancel ticket</span></button>
         </div>
+        <button class="textbtn" id="counterSettings" data-icon="filter" aria-haspopup="dialog">Counter settings</button>
+      </dialog>
+      <dialog id="counterSettingsDialog" aria-labelledby="counterSettingsTitle">
+        <div class="row between titlebar">
+          <h2 id="counterSettingsTitle">Counter settings</h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <form id="counterSettingsForm" class="stack">
+          <p id="counterSettingsState"></p>
+          <div id="breakFields" class="stack">
+            <label>Pause reason (optional)
+              <input id="counterReason" maxlength="160" autocomplete="off" placeholder="Visible to staff">
+            </label>
+            <label>Pause duration in minutes (optional)
+              <input id="counterDuration" type="number" min="1" max="1440" step="1" placeholder="Until manually resumed" inputmode="numeric">
+            </label>
+          </div>
+          <p id="counterSettingsHint"></p>
+          <button class="btn primary" id="saveCounterPause" type="submit">Pause counter</button>
+          <button class="btn" id="toggleCounterOpen" type="button">Close counter</button>
+        </form>
       </dialog>
       <dialog id="staffArrival" aria-labelledby="staffArrivalTitle">
         <div class="row between titlebar">
@@ -351,10 +386,11 @@
         <div class="stack">
           <p>Scan the visitor’s QR or enter the eight digits on their ticket.</p>
           <video id="arrivalVideo" aria-label="Camera preview" playsinline muted hidden></video>
-          <form id="arrivalForm" class="stack">
+          <form id="arrivalForm" class="stack" novalidate>
             <label for="staffArrivalCode">Arrival code
-              <input id="staffArrivalCode" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required autofocus>
+              <input id="staffArrivalCode" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" aria-describedby="arrivalErrorText scanStatus" required autofocus>
             </label>
+            <p id="arrivalError" role="alert" data-icon="warning" hidden><span id="arrivalErrorText"></span></p>
             <p id="scanStatus" role="status"></p>
             <button class="btn primary" id="verifyArrival">Verify code</button>
           </form>
@@ -405,11 +441,24 @@
         <div class="stack">
           <p id="shareDescription"></p>
           <p id="joinPolicy"></p>
-          <div class="qr-face" id="shareQr"></div>
+          <div class="paper-ticket">
+            <div class="paper-only passTop">
+              <span id="paperLabel"></span>
+              <strong class="num" id="paperNumber"></strong>
+              <span id="paperLocation"></span>
+            </div>
+            <div class="paper-only stub"></div>
+            <div class="paper-only paper-guide">
+              <strong id="paperAction"></strong>
+              <p id="paperInstruction"></p>
+            </div>
+            <div class="qr-face" id="shareQr"></div>
+            <p class="paper-only" id="paperNote"></p>
+          </div>
           <p id="shareStatus" role="status"></p>
           <div class="row wrap">
             <button class="btn primary grow" id="copyShare" data-icon="share">Copy link</button>
-            <button class="btn grow" id="printShare" data-icon="print">Print QR</button>
+            <button class="btn grow" id="printShare" disabled data-icon="print">Print QR</button>
           </div>
           <a class="btn" id="shareLink" target="_blank" rel="noopener" data-icon="ticket"><span id="shareLinkLabel">Open link</span></a>
           <small id="handoffHint" hidden>Keep this link private. Anyone with it can view the ticket.</small>
@@ -446,9 +495,11 @@
           <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
         </div>
         <form class="stack" id="capacityForm">
-          <label for="waitingLimit">Maximum waiting tickets
+          <div class="capacity-field">
+            <label for="waitingLimit">Maximum waiting tickets</label>
             <input id="waitingLimit" type="number" min="1" max="9007199254740991" inputmode="numeric" placeholder="Unlimited" aria-describedby="capacityHelp" autofocus>
-          </label>
+            <button type="button" class="icon flat" id="clearCapacity" data-icon="close" aria-label="Clear waiting capacity" title="Clear waiting capacity"></button>
+          </div>
           <p id="capacityHelp">Leave blank for no limit. Online joins and walk-ins resume as soon as a waiting place opens.</p>
           <p id="capacityError" role="alert"></p>
           <div class="row wrap confirm">

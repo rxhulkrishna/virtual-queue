@@ -133,3 +133,73 @@ test('staff intake rejects unauthorised, invalid and conflicting settings across
   await post('staff/visit', { id: second.id, action: 'leave' })
   assert.equal((await post('display')).intake.full, false)
 })
+
+test('counter changes serialize last-counter warnings and preserve existing tickets through closure', async t => {
+  const { post, request, restart } = await start(t)
+  const visitor = { key: token() }
+  const first = await post('join', visitor)
+  const walkIn = { key: token() }
+  const second = await post('staff/walk-in', walkIn)
+  const pause = { paused: true, reason: 'Restocking', confirmLast: false, revision: 0 }
+  const changes = await Promise.all(['counter-1', 'counter-2'].map((counter, server) =>
+    request('staff/pause', { ...pause, counter }, { server })))
+  assert.deepEqual(changes.map(r => r.status).sort(), [200, 409])
+  const desk = await post('staff/queue')
+  const paused = desk.counters.find(c => c.paused)
+  const counter = desk.counters.find(c => !c.paused).id
+  assert.equal(paused.reason, pause.reason)
+  await post('staff/call', { head: first.id, counter })
+  assert.equal((await post('display')).availability.available, 1)
+  await post('join', { key: token() }) // The only staffed counter is occupied.
+  const close = { counter, paused: false, closed: true, revision: 0, confirmLast: true }
+  await post('staff/pause', close)
+  await post('staff/pause', close, { server: 1 })
+  await restart()
+  const state = await post('display')
+  assert.deepEqual(state.availability, {
+    total: 2, available: 0, paused: 1, closed: 1, blocked: true, allowJoinWhilePaused: false
+  })
+  assert.ok(!JSON.stringify(state).includes(pause.reason))
+  assert.equal((await post('join', visitor)).id, first.id)
+  assert.deepEqual(await post('staff/walk-in', walkIn), second)
+  for (const path of ['join', 'staff/walk-in']) await post(path, { key: token() }, { status: 409 })
+  const called = await post('ticket', visitor)
+  assert.equal(called.availability.blocked, true)
+  await post('staff/check-in', { counter, code: called.arrivalCode })
+  await post('staff/visit', { counter, id: first.id, action: 'completed' })
+  await post('staff/call', { counter, head: second.id }, { status: 409 })
+  await post('staff/pause', { counter: paused.id, paused: false, revision: paused.revision })
+  await post('staff/call', { counter: paused.id, head: second.id })
+  await post('staff/transfer', { queue: 'main', id: second.id, counter: paused.id,
+    destination: counter, requestId: token() }, { status: 409 })
+  await post('staff/pause', { paused: true })
+  await post('staff/pause', { counter, paused: false, closed: false, revision: 1 })
+  assert.equal((await post('display')).paused, true)
+  await post('join', { key: token() }, { status: 409 })
+  await post('staff/pause', { paused: false })
+  await post('staff/intake', { revision: 0, action: 'close' })
+  await post('staff/pause', { counter, paused: true })
+  await post('staff/pause', { counter, paused: false })
+  assert.equal((await post('display')).intake.state, 'draining')
+  await post('join', { key: token() }, { status: 409 })
+})
+
+test('timed breaks reject malformed and competing edits and retries preserve the original deadline', async t => {
+  const { post, request } = await start(t)
+  const counter = 'counter-1'
+  const pause = { counter, paused: true, durationMinutes: 10, reason: 'Break', revision: 0 }
+  for (const invalid of [{ durationMinutes: 0 }, { durationMinutes: 1441 }, { durationMinutes: 1.5 },
+    { closed: true }, { reason: 'x'.repeat(161) }, { counter: undefined }, { confirmLast: 1 }, { revision: undefined }]) {
+    await post('staff/pause', { ...pause, ...invalid }, { status: 400 })
+  }
+  const other = { ...pause, reason: 'Maintenance', durationMinutes: 20 }
+  const changes = await Promise.all([pause, other].map((edit, server) => request('staff/pause', edit, { server })))
+  assert.deepEqual(changes.map(r => r.status).sort(), [200, 409])
+  const won = changes[0].status === 200 ? pause : other
+  const before = (await post('staff/queue')).counters[0]
+  assert.equal(before.reason, won.reason)
+  await post('staff/pause', won)
+  const after = (await post('staff/queue')).counters[0]
+  assert.equal(after.revision, 1)
+  assert.equal(after.resumeAt, before.resumeAt)
+})

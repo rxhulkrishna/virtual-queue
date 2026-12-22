@@ -1,6 +1,6 @@
 import { $, show, run } from '../shared/ui.js'
 import { formatTime, label } from '../shared/tickets.js'
-import { displayUrl, joinUrl, ticketUrl } from '../shared/queueContext.js'
+import { displayUrl, joinUrl, queueTitle, ticketUrl } from '../shared/queueContext.js'
 import { confirmAction, copyLink, openDialog } from '../shared/dialogs.js'
 import { createQrView } from '../components/arrivals.js'
 
@@ -11,7 +11,17 @@ export function mountStaffTools({ getQueue, issueJoinCode, refreshTotals }) {
   let latestId
   let activeLink
 
-  function share({ title, description, url, qrLabel, entry = false, reusable = false }) {
+  function share({ title, description, url, qrLabel, number, expiresAt, entry = false, reusable = false }) {
+    const queue = getQueue()
+    show('paperLabel', entry ? 'Virtual Queue' : 'Your ticket')
+    show('paperNumber', entry ? 'Join the queue' : label(number))
+    show('paperLocation', queueTitle(queue.label, queue.location))
+    show('paperAction', entry ? 'Scan to join' : 'Track your turn')
+    show('paperInstruction', entry ? 'Open the link and confirm to get your number.' : 'Scan to check your place and see which counter to visit.')
+    show('paperNote', entry ? (expiresAt ? 'Valid until ' + formatTime(expiresAt) : 'No phone? Ask staff for a ticket.')
+      : 'Keep this ticket private. Anyone with the QR can open it.')
+    dialog.dataset.kind = entry ? 'join' : 'ticket'
+    $('printShare').disabled = true
     $('joinPolicy').hidden = !entry
     $('temporaryQr').hidden = !reusable
     $('openDisplay').hidden = !entry
@@ -23,7 +33,9 @@ export function mountStaffTools({ getQueue, issueJoinCode, refreshTotals }) {
     activeLink = url
     $('shareLink').href = url
     openDialog(dialog)
-    drawQr(url.href, qrLabel)
+    drawQr(url.href, qrLabel).then(() => {
+      if (activeLink === url && dialog.open) $('printShare').disabled = !$('shareQr').querySelector('canvas')
+    })
   }
 
   function shareHandoff(id) {
@@ -68,7 +80,7 @@ export function mountStaffTools({ getQueue, issueJoinCode, refreshTotals }) {
       $('openDisplay').href = displayUrl(queue, code, expiresAt)
       $('publicDisplay').href = displayUrl(queue, code, expiresAt)
       share({
-        entry: true,
+        entry: true, expiresAt,
         title: 'Join this queue',
         description: 'Share this QR at the venue. It expires at ' + formatTime(expiresAt) + '.',
         url: joinUrl(queue, code),
@@ -86,22 +98,30 @@ export function mountStaffTools({ getQueue, issueJoinCode, refreshTotals }) {
     },
     hasHandoff: id => handoffs.has(id),
     shareHandoff,
+    updateShortcut(matches) {
+      const ids = new Set(matches.map(ticket => ticket.id))
+      latestId = undefined
+      for (const id of handoffs.keys()) {
+        if (ids.has(id)) latestId = id
+      }
+      const latest = handoffs.get(latestId)
+      $('showHandoff').hidden = !latest
+      show('handoffLabel', latest ? 'Share walk-in ' + label(latest.number) : '')
+    },
     pruneHandoffs(waiting) {
       const ids = new Set(waiting.map(ticket => ticket.id))
       for (const id of handoffs.keys()) {
-        if (id !== latestId && !ids.has(id)) handoffs.delete(id)
+        if (!ids.has(id)) handoffs.delete(id)
       }
     },
     setHandoff(number, key, queue, id) {
-      latestId = id
       handoffs.set(id, {
+        number,
         title: 'Walk-in ' + label(number),
         description: 'Give this ticket to the visitor. They can also use the number above without a phone.',
         url: ticketUrl(key, queue),
         qrLabel: 'Open walk-in ticket ' + label(number)
       })
-      show('handoffLabel', 'Share walk-in ' + label(number))
-      $('showHandoff').hidden = false
       shareHandoff(id)
     },
     reset({ keepHandoffs = false } = {}) {
@@ -202,6 +222,10 @@ export function mountServiceControls({ save, notify }) {
     $(submit).disabled = false
     openDialog($(dialog))
   }
+  $('clearCapacity').onclick = () => {
+    $('waitingLimit').value = ''
+    $('waitingLimit').focus()
+  }
   $('editCapacity').onclick = () => {
     $('waitingLimit').value = current.capacity ?? ''
     edit('capacity', 'capacityDialog', 'saveCapacity', 'capacityError')
@@ -252,7 +276,7 @@ export function mountServiceControls({ save, notify }) {
     render,
     reset,
     destroy() {
-      for (const id of ['editCapacity', 'closeIntake', 'openIntake', 'endService']) $(id).onclick = null
+      for (const id of ['editCapacity', 'clearCapacity', 'closeIntake', 'openIntake', 'endService']) $(id).onclick = null
       for (const id of ['capacityDialog', 'closeIntakeDialog']) $(id).onclose = null
       for (const id of ['capacityForm', 'closeIntakeForm']) $(id).onsubmit = null
     }

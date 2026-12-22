@@ -2,14 +2,14 @@ import { api } from '../api/api.js'
 import { watch } from '../api/live.js'
 import { mountQueueStats } from '../components/queueStats.js'
 import { mountWaitingList } from '../components/waitingList.js'
-import { renderChoices } from '../components/choices.js'
+import { renderChoices, renderQueuePicker } from '../components/choices.js'
 import { icon } from '../components/icons.js'
 import { renderShift } from '../components/shift.js'
 import { mountArrivalScanner } from '../components/arrivals.js'
 import { formatTime, label, token } from '../shared/tickets.js'
 import { $, show, run, setTicketState } from '../shared/ui.js'
-import { confirmAction } from '../shared/dialogs.js'
-import { displayUrl, queueTitle, queueUrl, selectedQueue } from '../shared/queueContext.js'
+import { confirmAction, openDialog } from '../shared/dialogs.js'
+import { displayUrl, entryRestriction, queueTitle, queueUrl, selectedQueue } from '../shared/queueContext.js'
 import { mountServiceControls, mountStaffTools } from './staffTools.js'
 
 const ACTIONS = [
@@ -25,7 +25,11 @@ function counterDescription(item) {
   const status = item.active
     ? label(item.active) + (item.status === 'called' ? ' called' : ' in service')
     : item.busy ? 'In use' : ''
-  if (item.paused) return status ? status + ' · Paused' : 'Paused'
+  if (item.closed) return status ? status + ' · Closed' : 'Closed'
+  if (item.paused) {
+    const pause = item.resumeAt ? 'Paused until ' + formatTime(item.resumeAt) : 'Paused'
+    return [status, pause, item.reason].filter(Boolean).join(' · ')
+  }
   return status || 'Available'
 }
 
@@ -34,13 +38,20 @@ function duration(seconds) {
   return minutes + ':' + String(seconds % 60).padStart(2, '0')
 }
 
-function recallHint(ticket) {
+function recallHint(ticket, seconds) {
   if (ticket.recalledAt != null) return 'Already recalled'
-  const seconds = ticket.returnBy - ticket.calledAt
   if (seconds === 180) return 'Restart the three-minute return window'
   if (seconds <= 0) return 'Restart the return window'
   const period = seconds % 60 === 0 ? seconds / 60 + '-minute' : seconds + '-second'
   return 'Restart the ' + period + ' return window'
+}
+
+function preferredQueue(queues) {
+  const requested = new URLSearchParams(location.search).get('q')
+  let remembered
+  try { remembered = localStorage.getItem('lastStaffQueue') } catch {}
+  return queues.find(item => item.id === requested)?.id ||
+    queues.find(item => item.id === remembered)?.id || queues[0]?.id
 }
 
 export function mountStaff() {
@@ -49,7 +60,7 @@ export function mountStaff() {
     for (const id of ['accountName', 'accountLocation', 'profileInitials', 'accountInitials']) show(id, '')
     $('login').hidden = false
     show('staffTitle', 'Staff sign-in')
-    show('staffQueueName', '')
+    for (const id of ['staffQueueName', 'staffBranchName', 'singleQueueName']) show(id, '')
     show('receipt', '')
     show('connection', message)
     $('key').focus()
@@ -62,7 +73,7 @@ export function mountStaff() {
       const password = $('key').value
       const session = username ? await api.signIn(username, password) : await api.profile(password)
       const staffKey = session.token || password
-      const queue = session.queues.find(item => item.id === selectedQueue())?.id || session.queues[0]?.id
+      const queue = preferredQueue(session.queues)
       if (!queue) throw Error('This account has no queue access.')
       const dashboard = await api.dashboard(staffKey, queue)
       $('key').value = ''
@@ -76,12 +87,12 @@ export function mountStaff() {
       show('staffTitle', 'Queue overview')
       show('connection', '')
       $('staffTitle').focus()
-      mountDashboard(staffKey, session.queues, dashboard, showSignIn, Boolean(session.token))
+      mountDashboard(staffKey, dashboard, showSignIn, Boolean(session.token))
     })
   }
 }
 
-function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSession) {
+function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   const renderStats = mountQueueStats('staffStats', 'total')
   let queue = initialData.queue
   let counter = initialData.counter
@@ -118,7 +129,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     assistedId = id
     renderAssistance()
     $('assistDialog').showModal()
-  })
+  }, matches => tools.updateShortcut(matches))
 
   function renderAssistance() {
     if (!assistedId) return
@@ -183,9 +194,16 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     list.destroy()
     tools.destroy()
     service.destroy()
-    for (const id of ['queueChoices', 'counterChoices', 'transferChoices']) $(id).replaceChildren()
+    for (const id of ['queueChoices', 'branchChoices', 'counterChoices', 'transferChoices']) $(id).replaceChildren()
+    $('queueSearch').oninput = null
+    $('queueSearch').value = ''
+    $('queueDialog').onclose = null
+    $('counterSettingsForm').onsubmit = null
+    $('counterSettingsForm').reset()
+    $('counterSettings').onclick = null
+    $('toggleCounterOpen').onclick = null
     $('pauseForm').onsubmit = null
-    for (const id of ['out', 'add', 'call', 'pauseQueue', 'pauseCounter', 'quickPauseCounter', 'assistDefer', 'assistLeave', 'assistShare', ...ACTIONS.map(([id]) => id)]) {
+    for (const id of ['out', 'add', 'call', 'pauseQueue', 'quickPauseCounter', 'assistDefer', 'assistLeave', 'assistShare', ...ACTIONS.map(([id]) => id)]) {
       $(id).onclick = null
     }
     updateLinks(selectedQueue())
@@ -204,17 +222,19 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     actionVersion++
     activeRequest = true
     $('staffQueue').disabled = true
+    $('staffBranch').disabled = true
     $('staffCounter').disabled = true
     try {
       return await operation()
     } catch (error) {
       if (sessionError(error)) return
-      if (error.retryable || error.status === 409) live?.retry()
+      if (error.retryable || (error.status === 409 && !['ARRIVAL_INVALID', 'ARRIVAL_COUNTER'].includes(error.code))) live?.retry()
       throw error
     } finally {
       activeRequest = false
       if (!signedOut) {
         $('staffQueue').disabled = false
+        $('staffBranch').disabled = $('branchChoices').childElementCount < 2
         $('staffCounter').disabled = !queueReady
       }
     }
@@ -289,19 +309,20 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     const called = activeVisit?.status === 'called'
     const arrived = activeVisit?.status === 'arrived'
     const paused = Boolean(snapshot?.paused)
-    const counterPaused = Boolean(chosenCounter()?.paused)
+    const current = chosenCounter()
+    const counterPaused = Boolean(current?.paused)
+    const counterClosed = Boolean(current?.closed)
     const counterBusy = chosenCounter()?.busy && !activeVisit
     const intake = snapshot?.intake
     const ended = intake?.state === 'ended'
     const closing = intake?.state === 'draining'
-    const blocked = paused || closing || ended || intake?.full
-    const state = !queueReady ? (snapshot ? 'Offline' : 'Loading') : ended ? 'Closed'
-      : paused ? 'Paused' : closing ? 'Closing' : intake?.full ? 'Full' : 'Live'
+    const blocked = entryRestriction(snapshot)
+    const state = !queueReady ? (snapshot ? 'Offline' : 'Loading') : blocked?.label || 'Live'
     service.render(snapshot, queueReady)
     show('queueState', state)
     $('queueState').dataset.state = state.toLowerCase()
-    const counterState = !queueReady ? state : arrived ? 'In service' : called ? 'Called'
-      : counterBusy ? 'In use' : ended ? 'Closed' : counterPaused || paused ? 'Paused' : 'Available'
+    const counterState = !queueReady ? state : counterClosed || ended ? 'Closed' : counterPaused ? 'Paused'
+      : arrived ? 'In service' : called ? 'Called' : counterBusy ? 'In use' : paused ? 'Paused' : 'Available'
     show('counterState', counterState)
     $('counterState').dataset.state = counterState.toLowerCase()
     show('activeLabel', arrived ? 'Now serving' : 'Waiting for')
@@ -318,7 +339,10 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     $('openArrival').hidden = !canVerify
     $('verifyFromMenu').hidden = !called
     $('verifyFromMenu').disabled = !canVerify
-    if (!canVerify && $('staffArrival').open) $('staffArrival').close()
+    if ($('staffArrival').open) {
+      if (called) scanner.setAvailability(queueReady, activeVisit)
+      else $('staffArrival').close()
+    }
     $('arrive').hidden = !called
     $('complete').hidden = !arrived
     $('recall').hidden = !called
@@ -329,8 +353,8 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     $('recall').disabled = !queueReady || activeVisit?.recalledAt != null
     $('missed').disabled = !queueReady || !activeVisit?.canMarkMissed
     $('pauseQueue').disabled = !queueReady
-    $('pauseCounter').disabled = !queueReady || ended
     $('quickPauseCounter').disabled = !queueReady || ended
+    $('counterSettings').disabled = !queueReady || ended
     $('makeJoinCode').disabled = !queueReady || blocked
     if ($('makeJoinCode').disabled) tools.closeJoinQr()
     const pendingWalkIn = Boolean(sessionStorage.getItem(storageKey('walkIn')))
@@ -342,19 +366,18 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
       $('pauseQueue').querySelector('svg').replaceWith(icon(paused ? 'play' : 'pause'))
       show('pauseLabel', pauseText)
     }
-    const counterPauseText = counterPaused ? 'Resume counter' : 'Pause counter'
-    if ($('pauseCounterLabel').textContent !== counterPauseText) {
-      $('pauseCounter').querySelector('svg').replaceWith(icon(counterPaused ? 'play' : 'pause'))
-      $('quickPauseCounter').querySelector('svg').replaceWith(icon(counterPaused ? 'play' : 'pause'))
+    const counterPauseText = counterClosed ? 'Open counter' : counterPaused ? 'Resume counter' : 'Pause counter'
+    if ($('quickPauseCounter').title !== counterPauseText) {
+      const symbol = counterClosed ? 'power' : counterPaused ? 'play' : 'pause'
+      $('quickPauseCounter').querySelector('svg').replaceWith(icon(symbol))
       $('quickPauseCounter').setAttribute('aria-label', counterPauseText)
       $('quickPauseCounter').title = counterPauseText
-      show('pauseCounterLabel', counterPauseText)
     }
-    show('pauseCounterHint', counterPaused ? 'Allow new calls' : 'Keep the current visit open')
     show('callLabel', head ? 'Call next · ' + label(headNumber) : 'Call next')
-    $('call').disabled = !queueReady || !head || Boolean(activeVisit) || paused || ended || counterPaused || Boolean(counterBusy)
+    $('call').disabled = !queueReady || !head || Boolean(activeVisit) || paused || ended || counterPaused || counterClosed || Boolean(counterBusy)
     let hint = ''
     if (ended) hint = 'Service has ended.'
+    else if (counterClosed) hint = 'Open this counter to call the next ticket.'
     else if (paused || counterPaused) hint = paused ? 'New calls are paused for this queue.' : 'New calls are paused at this counter.'
     else if (counterBusy) hint = 'This counter is serving someone from another queue.'
     else if (closing && !head) hint = 'No more tickets to call.'
@@ -367,7 +390,8 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
       if (closing) notices.push('New tickets stopped. Finish all visits before ending service.')
       else if (intake?.full) notices.push('Queue full. New tickets resume when a waiting place opens.')
       if (paused) notices.push('Queue paused. ' + (snapshot.message || 'Active visits can still finish.'))
-      else if (counterPaused) notices.push('This counter is paused. You can still finish its active visit.')
+      if (snapshot?.availability.blocked) notices.push('No counters are open. New tickets are on hold.')
+      if (counterPaused || counterClosed) notices.push(current.label + ' · ' + counterDescription(current))
     }
     const notice = notices.join(' ')
     show('staffNotice', notice)
@@ -378,7 +402,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     }
     show('activeNumber', label(activeVisit.number ?? activeVisit.id))
     show('recallLabel', 'Recall ' + label(activeVisit.number ?? activeVisit.id))
-    show('recallHint', recallHint(activeVisit))
+    show('recallHint', recallHint(activeVisit, snapshot.returnSeconds))
     show('missedHint', activeVisit.canMarkMissed ? 'The return window has ended' : 'Available after the return window')
     show('cancelLabel', 'Cancel ticket ' + label(activeVisit.number ?? activeVisit.id))
     show('staffArrivalTitle', 'Verify ' + label(activeVisit.number ?? activeVisit.id))
@@ -395,7 +419,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
   }
 
   function availableDestination(id) {
-    return snapshot?.counters.find(item => item.id === id && id !== counter && !item.paused && !item.busy)
+    return snapshot?.counters.find(item => item.id === id && id !== counter && !item.paused && !item.closed && !item.busy)
   }
 
   function renderTransfers() {
@@ -405,7 +429,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     }
     const options = snapshot.counters.filter(item => item.id !== counter).map(item => ({
       id: item.id, label: item.label, icon: 'counter', description: counterDescription(item),
-      disabled: item.paused || item.busy
+      disabled: item.paused || item.closed || item.busy
     }))
     show('transferTitle', 'Transfer ' + label(activeVisit.number ?? activeVisit.id))
     show('transferHint', !options.length ? 'This queue has only one counter.'
@@ -460,10 +484,20 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
 
   function render(data) {
     savedPendingRefresh = false
+    const previous = chosenCounter()
     snapshot = data
     sampledAt = performance.now()
     queueReady = true
     counter = data.counter
+    const current = chosenCounter()
+    if (previous && (previous.revision !== current.revision || previous.paused !== current.paused ||
+        previous.closed !== current.closed || data.intake.state === 'ended')) {
+      if ($('counterSettingsDialog').open || confirming === 'counter') {
+        $('counterSettingsDialog').close()
+        if (confirming === 'counter') $('confirmDialog').close()
+        notify('Counter settings changed. Review the current status.')
+      }
+    }
     head = data.waiting[0]?.id
     headNumber = data.waiting[0]?.number ?? head
     if (activeVisit?.id !== data.active?.id || activeVisit?.recalledAt !== data.active?.recalledAt ||
@@ -475,7 +509,11 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
       if (confirming === 'cancel' || transferTarget) $('confirmDialog').close()
     }
     activeVisit = data.active
-    show('staffQueueName', queueTitle(data.label, data.location))
+    show('singleQueueName', queueTitle(data.label, data.location))
+    show('staffBranchName', data.location)
+    show('staffQueueName', data.label)
+    $('staffBranch').title = data.location
+    $('staffQueue').title = data.label
     show('accountLocation', data.location || data.label)
     show('shiftScope', (data.location || data.label) + ' · Last 8 hours')
     show('shiftWaiting', data.waiting.length)
@@ -490,11 +528,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     })), counter, id => {
       if (id !== counter && queueReady) void switchScope(queue, id)
     })
-    renderChoices('queueChoices', queues.map(item => ({
-      id: item.id, label: item.label, icon: 'pin', description: item.location
-    })), queue, id => {
-      if (id !== queue) void switchScope(id, undefined)
-    })
+    updateQueuePicker()
     tools.pruneHandoffs(data.waiting)
     renderTransfers()
     renderAssistance()
@@ -508,6 +542,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     queueReady = false
     list.disable()
     $('counterDialog').close()
+    $('counterSettingsDialog').close()
     $('chooseCounterDialog').close()
     $('transferDialog').close()
     $('assistDialog').close()
@@ -540,6 +575,20 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     $('openDisplay').href = displayUrl(target)
   }
 
+  function updateQueuePicker() {
+    if (!snapshot || signedOut || snapshot.queues.length < 2) return
+    renderQueuePicker(snapshot.queues, queue, id => {
+      if (id !== queue) void switchScope(id, undefined)
+    })
+  }
+
+  function rememberQueue() {
+    try { localStorage.setItem('lastStaffQueue', queue) } catch {}
+    if (new URLSearchParams(location.search).has('q') && selectedQueue() !== queue) {
+      history.replaceState(null, '', queueUrl('/staff', queue))
+    }
+  }
+
   async function switchScope(nextQueue, nextCounter) {
     if (activeRequest || signedOut) return
     live.stop()
@@ -563,6 +612,7 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
         if (epoch !== scopeVersion || signedOut) return
         updateLinks()
         render(response.data)
+        if (queue !== previous.queue) rememberQueue()
         show('connection', '')
         startLive(response.data)
       } catch (error) {
@@ -576,7 +626,15 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     })
   }
 
-  $('queuePicker').hidden = queues.length < 2
+  $('queuePicker').hidden = false
+  $('singleQueue').hidden = initialData.queues.length > 1
+  $('queueSelectors').hidden = initialData.queues.length < 2
+  $('queueSearch').oninput = updateQueuePicker
+  $('queueDialog').onclose = () => {
+    $('queueSearch').value = ''
+    updateQueuePicker()
+  }
+  rememberQueue()
   $('staffQueue').disabled = false
   updateLinks()
   $('out').onclick = () => run($('out'), () => withStaffRequest(async () => {
@@ -724,7 +782,8 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
       }
       $('pauseDialog').close()
       notify(options.counter
-        ? options.paused ? 'Counter paused.' : 'Counter resumed.'
+        ? options.closed ? 'Counter closed.' : chosenCounter().closed ? 'Counter opened.'
+          : options.paused ? 'Counter paused.' : 'Counter resumed.'
         : options.paused ? 'Queue paused.' : 'Queue resumed.')
       await refreshAfterSave()
     }))
@@ -744,12 +803,65 @@ function mountDashboard(staffKey, queues, initialData, showSignIn, hasServerSess
     event.preventDefault()
     void setPause('confirmPause', { paused: true, message: $('pauseMessage').value.trim() })
   }
-  for (const button of ['pauseCounter', 'quickPauseCounter']) {
-    $(button).onclick = () => {
-      $('counterDialog').close()
-      void setPause(button, { counter, paused: !chosenCounter()?.paused })
+  async function changeCounter(button, { paused, closed = false, reason, durationMinutes }) {
+    if (activeRequest || signedOut || !queueReady || snapshot.intake.state === 'ended') return
+    const current = chosenCounter()
+    const { available, allowJoinWhilePaused, paused: onBreak } = snapshot.availability
+    const last = !current.paused && !current.closed && available === 1
+    const stopsEntry = !available && current.paused && onBreak === 1 && closed && allowJoinWhilePaused
+    const confirmLast = last && (paused || closed)
+    $('counterDialog').close()
+    $('counterSettingsDialog').close()
+    if (closed || confirmLast) {
+      const staysOpen = allowJoinWhilePaused && (paused || onBreak > 0)
+      const message = ['Any active visit stays open.']
+      if (confirmLast) message.unshift('This is the last open counter.')
+      if (stopsEntry || (confirmLast && !staysOpen)) message.push('New tickets will stop until a counter reopens.')
+      else if (confirmLast && !entryRestriction(snapshot)) message.push('Visitors can still join during the break.')
+      confirming = 'counter'
+      const confirmed = await confirmAction({
+        title: (closed ? 'Close ' : 'Pause ') + current.label + '?',
+        description: message.join(' '),
+        label: closed ? 'Close counter' : 'Pause counter', danger: closed
+      })
+      confirming = undefined
+      if (!confirmed || signedOut || !queueReady || current.id !== counter || activeRequest) return
     }
+    await setPause(button, { counter, paused, closed, reason, durationMinutes, confirmLast, revision: current.revision ?? 0 })
   }
+
+  $('quickPauseCounter').onclick = () => {
+    const current = chosenCounter()
+    void changeCounter('quickPauseCounter', { paused: !current.paused && !current.closed })
+  }
+
+  $('counterSettings').onclick = () => {
+    const current = chosenCounter()
+    $('counterSettingsForm').reset()
+    show('counterSettingsTitle', current.label)
+    show('counterSettingsState', counterDescription(current))
+    $('breakFields').hidden = current.paused || current.closed
+    $('saveCounterPause').hidden = Boolean(current.closed)
+    show('saveCounterPause', current.paused ? 'Resume counter' : 'Pause counter')
+    show('toggleCounterOpen', current.closed ? 'Open counter' : 'Close counter')
+    $('toggleCounterOpen').classList.toggle('primary', Boolean(current.closed))
+    $('toggleCounterOpen').classList.toggle('danger', !current.closed)
+    show('counterSettingsHint', current.closed ? 'Open this counter to take new calls.'
+      : 'Pausing or closing stops new calls at this counter. Any active visit stays open.')
+    openDialog($('counterSettingsDialog'))
+  }
+  $('counterSettingsForm').onsubmit = event => {
+    event.preventDefault()
+    if (chosenCounter().closed) return
+    const paused = !chosenCounter().paused
+    void changeCounter('saveCounterPause', {
+      paused, reason: paused ? $('counterReason').value.trim() : undefined,
+      durationMinutes: paused && $('counterDuration').value ? $('counterDuration').valueAsNumber : undefined
+    })
+  }
+  $('toggleCounterOpen').onclick = () => void changeCounter('toggleCounterOpen', {
+    paused: false, closed: !chosenCounter().closed
+  })
 
   function startLive(initial) {
     const epoch = scopeVersion

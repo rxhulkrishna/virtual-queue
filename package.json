@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node backend/server.js",
     "test": "node --test test/*.test.js",
-    "test:browser": "node test/browser.js && node test/p1-browser.js && node test/dashboard-browser.js && node test/transfer-browser.js && node test/intake-browser.js && node test/live-browser.js && node test/traffic-browser.js"
+    "test:browser": "node test/browser.js && node test/p1-browser.js && node test/dashboard-browser.js && node test/transfer-browser.js && node test/intake-browser.js && node test/live-browser.js && node test/traffic-browser.js && node test/operations-browser.js && node test/print-browser.js"
   },
   "devDependencies": {
     "playwright": "^1.66.0"

@@ -6,6 +6,7 @@ const pages = ['/', '/staff', '/ticket', '/display']
 const assets = new Map(pages.map(path => [path, 'index.html']))
 for (const file of [
   'styles/main.css',
+  'styles/operations.css',
   'assets/ticket.svg',
   'assets/waves.svg',
   'assets/fonts/inter-regular.otf',

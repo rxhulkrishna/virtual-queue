@@ -38,7 +38,8 @@ export function mountDisplay() {
     show('displayLocation', queueTitle(data.label, data.location))
     const ended = data.intake?.state === 'ended'
     show('displayTitle', ended ? 'Service has ended' : 'Now serving')
-    show('displayNotice', ended ? '' : restriction?.notice || '')
+    const breakNotice = data.availability?.available === 0 ? 'Counters are on a break. You can still join the queue.' : ''
+    show('displayNotice', ended ? '' : restriction?.notice || breakNotice)
     show('displayWaiting', ended ? '' : data.count + (data.count === 1 ? ' person waiting' : ' people waiting'))
     const calls = JSON.stringify([ended, ended && data.intake.message, data.calls])
     if (calls !== renderedCalls) {

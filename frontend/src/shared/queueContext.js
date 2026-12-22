@@ -54,6 +54,11 @@ export function entryRestriction(queue) {
   if (queue?.paused) {
     return { label: 'Paused', notice: 'Joining is paused. ' + (queue.message || 'Ask staff when the queue will reopen.') }
   }
+  if (queue?.availability?.blocked) {
+    return queue.availability.paused
+      ? { label: 'Paused', notice: 'No counters are open for new tickets. Joining resumes when a counter is available.' }
+      : { label: 'Closed', notice: 'All counters are closed. Ask staff when a counter will reopen.' }
+  }
   if (intake?.full) {
     return { label: 'Full', notice: 'The queue is full. Entry will reopen when a waiting place becomes available.' }
   }

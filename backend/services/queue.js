@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto'
-import { snapshot, sectionVersion } from './revisions.js'
+import { readState, snapshot, sectionVersion } from './revisions.js'
 
 const RECEIPT_SECONDS = 86400
 const JOIN_CODE_SECONDS = 300
@@ -14,9 +14,25 @@ function intakeStatus(queue, waiting) {
   return { state, capacity, full: capacity !== null && waiting >= capacity, message, revision }
 }
 
+function availability(queue, counters) {
+  // An occupied counter is still staffed and can serve the waiting line.
+  const total = counters.length
+  const paused = counters.filter(c => c.paused).length
+  const closed = counters.filter(c => c.closed).length
+  const available = total - paused - closed
+  const allowJoinWhilePaused = Boolean(queue.allowJoinWhilePaused)
+  const blocked = !available && !(paused && allowJoinWhilePaused)
+  return { total, available, paused, closed, allowJoinWhilePaused, blocked }
+}
+
 export class TicketUnavailable extends Error {}
 export class TicketExpired extends Error {}
-export class QueueChanged extends Error {}
+export class QueueChanged extends Error {
+  constructor(message, code) {
+    super(message)
+    this.code = code
+  }
+}
 export class JoinCodeRequired extends Error {}
 
 export function createQueue(repo, returnSeconds = 180) {
@@ -26,10 +42,17 @@ export function createQueue(repo, returnSeconds = 180) {
     return queue
   }
 
-  function getCounter(queue, slug, counters = repo.counters(queue)) {
+  function getCounter(queue, slug, counters = repo.counters(queue, repo.now())) {
     const counter = slug === undefined ? counters[0] : counters.find(c => c.slug === slug)
     if (!counter) throw new TicketUnavailable('Counter unavailable for this queue.')
     return counter
+  }
+
+  function overview(queue, now, counters = repo.counters(queue.id, now)) {
+    const { id, label, companyId, locationId, location, paused } = queue
+    const count = repo.count(id)
+    return { id, label, companyId, locationId, location, count, paused: Boolean(paused),
+      intake: intakeStatus(queue, count), availability: availability(queue, counters) }
   }
 
   function validJoinCode(queue, code, now) {
@@ -60,6 +83,7 @@ export function createQueue(repo, returnSeconds = 180) {
     return snapshot(repo, 'ticket', {
       id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label,
       paused: Boolean(queue.paused), message: queue.pauseMessage,
+      availability: availability(queue, repo.counters(queueId, now)),
       returnElapsed: status === 'called' && now >= returnBy,
       ahead: waiting ? repo.ahead(queueId, position) : 0,
       deferAhead: waiting ? repo.count(queueId) - 1 : 0,
@@ -85,6 +109,9 @@ export function createQueue(repo, returnSeconds = 180) {
       if (queue.waitingCapacity !== null && repo.count(queueId) >= queue.waitingCapacity) {
         throw new QueueChanged('The waiting line is full. Try again when a place opens or ask staff for help.')
       }
+      if (availability(queue, repo.counters(queueId, now)).blocked) {
+        throw new QueueChanged('No counters are open. Wait for a counter to reopen or ask staff for help.')
+      }
       if (source === 'visitor') checkJoinCode(queue, joinCode, now)
       repo.insert(keyHash, source, queueId, now)
       ticket = repo.find(keyHash)
@@ -93,14 +120,14 @@ export function createQueue(repo, returnSeconds = 180) {
     return source === 'walk-in' ? ticketNumber(ticket) : ticketView(ticket, now)
   }
 
-  function issueArrival(ticket, counter, now) {
+  function issueArrival(ticket, counter, now, returnBy) {
     const previous = repo.arrivalByTicket(ticket)?.code
     repo.purgeArrival(now)
     let code
     do {
       code = String(randomInt(100_000_000)).padStart(8, '0')
     } while (code === previous || repo.hasArrivalCode(code))
-    repo.issueArrival(ticket, counter, code, now + returnSeconds)
+    repo.issueArrival(ticket, counter, code, returnBy)
   }
 
   function changeWaiting(ticket, action, now, assisted) {
@@ -121,7 +148,7 @@ export function createQueue(repo, returnSeconds = 180) {
   }
 
   return {
-    subscription: (view, queueId, counter, key) => repo.read(() => {
+    subscription: (view, queueId, counter, key, overviewIds) => repo.read(() => {
       const now = repo.now()
       let expiresAt
       if (view === 'ticket') {
@@ -134,7 +161,7 @@ export function createQueue(repo, returnSeconds = 180) {
       }
       getQueue(queueId)
       if (view === 'staff') getCounter(queueId, counter)
-      return { view, queueId, expiresAt, state: repo.liveState(queueId, now) }
+      return { view, queueId, expiresAt, overviewIds, state: readState(repo, queueId, now, overviewIds) }
     }),
     queueProfiles: ids => repo.read(() => ids.map(id => getQueue(id)).map(({ id, label, location }) => ({ id, label, location }))),
     summary: (queueId = MAIN) => repo.read(() => {
@@ -147,18 +174,19 @@ export function createQueue(repo, returnSeconds = 180) {
       const count = repo.count(queueId)
       const now = repo.now()
       return snapshot(repo, 'display', {
+        availability: availability(queue, repo.counters(queueId, now)),
         queue: queueId, label, location, count, paused: Boolean(paused), intake: intakeStatus(queue, count),
         message: pauseMessage, calls: repo.calls(queueId), joinCodeRequired: Boolean(joinCodeRequired),
         ...(joinCode !== undefined && { joinCodeValid: validJoinCode(queue, joinCode, now) })
       }, now)
     }),
-    dashboard: (queueId = MAIN, counterSlug, previousWaitingVersion) => repo.read(() => {
+    dashboard: (queueId = MAIN, counterSlug, previousWaitingVersion, overviewIds = [queueId]) => repo.read(() => {
       const queue = getQueue(queueId)
       const { label, location, paused, pauseMessage, joinCodeRequired } = queue
-      const counters = repo.counters(queueId)
+      const serverTime = repo.now()
+      const counters = repo.counters(queueId, serverTime)
       const counter = getCounter(queueId, counterSlug, counters)
       const ticket = repo.active(queueId, counter.id)
-      const serverTime = repo.now()
       let active = null
       if (ticket) {
         const { id, number, source, status, calledAt, returnBy, recalledAt, arrivedAt, resolvedAt } = ticket
@@ -169,15 +197,21 @@ export function createQueue(repo, returnSeconds = 180) {
       const metricsVersion = sectionVersion(queueId, queue.metricsRevision)
       const waiting = previousWaitingVersion === waitingVersion ? undefined :
         repo.waiting(queueId).map(({ deferredAt, ...row }) => ({ ...row, canDefer: deferredAt === null }))
+      const selected = overview(queue, serverTime, counters)
       return snapshot(repo, 'staff', {
+        queues: overviewIds.map(id => id === queueId ? selected : overview(getQueue(id), serverTime)),
+        availability: selected.availability, returnSeconds: queue.returnSeconds ?? returnSeconds,
+        allowJoinWhilePaused: selected.availability.allowJoinWhilePaused,
         current: ticket?.number ?? null, active, serverTime, waiting, waitingVersion, metricsVersion,
-        intake: intakeStatus(queue, waiting?.length ?? repo.count(queueId)),
+        intake: selected.intake,
         queue: queueId, label, location, paused: Boolean(paused), message: pauseMessage, joinCodeRequired: Boolean(joinCodeRequired),
         counter: counter.slug,
         counters: counters.map(c => ({
-          id: c.slug, label: c.label, paused: Boolean(c.paused), active: c.active, status: c.status, busy: Boolean(c.busy)
+          id: c.slug, label: c.label, paused: Boolean(c.paused), active: c.active, status: c.status, busy: Boolean(c.busy),
+          ...(c.closed && { closed: true }), ...(c.revision && { revision: c.revision }),
+          ...(c.paused && { reason: c.reason, resumeAt: c.resumeAt })
         }))
-      }, serverTime)
+      }, serverTime, overviewIds)
     }),
     join: (key, queue = MAIN, joinCode) => repo.write(() => createTicket(key, 'visitor', queue, joinCode)),
     recover: key => repo.read(() => ticketView(repo.find(hash(key)))),
@@ -230,13 +264,15 @@ export function createQueue(repo, returnSeconds = 180) {
         }
 
         if (queue.intakeState === 'ended') throw new QueueChanged('Open service before calling a ticket.')
+        if (counter.closed) throw new QueueChanged('Open the counter before calling a ticket.')
         if (queue.paused || counter.paused) throw new QueueChanged('Resume this queue and counter before calling a ticket.')
         if (counter.busy) throw new QueueChanged('Resolve the active ticket before calling the next visitor.')
         const id = repo.first(queueId)
         if (!id || (!requestHash && id !== head)) throw new QueueChanged('The queue has changed. Refresh and call the next ticket.')
         const now = repo.now()
-        repo.markCalled(id, counter.id, now, now + returnSeconds)
-        issueArrival(id, counter.id, now)
+        const returnBy = now + (queue.returnSeconds ?? returnSeconds)
+        repo.markCalled(id, counter.id, now, returnBy)
+        issueArrival(id, counter.id, now, returnBy)
         if (requestHash) repo.recordCall(requestHash, queueId, counter.id, id)
         return ticketNumber(repo.visit(id))
       })
@@ -260,7 +296,7 @@ export function createQueue(repo, returnSeconds = 180) {
           throw new QueueChanged('This ticket is no longer active at the selected counter.')
         }
         if (source.id === destination.id) throw new QueueChanged('Choose a different counter.')
-        if (destination.paused || destination.busy) throw new QueueChanged('That counter is unavailable. Choose another counter.')
+        if (destination.closed || destination.paused || destination.busy) throw new QueueChanged('That counter is unavailable. Choose another counter.')
         const now = repo.now()
         repo.transfer(id, queueId, source.id, destination.id, requestHash, now, username)
         repo.event(queueId, 'intervention', now)
@@ -292,8 +328,9 @@ export function createQueue(repo, returnSeconds = 180) {
           repo.arrive(id, now)
           repo.consumeArrival(id, now)
         } else if (action === 'recall') {
-          repo.recall(id, now, now + returnSeconds)
-          issueArrival(id, counter.id, now)
+          const returnBy = now + (getQueue(queueId).returnSeconds ?? returnSeconds)
+          repo.recall(id, now, returnBy)
+          issueArrival(id, counter.id, now, returnBy)
         } else {
           repo.resolve(id, action, now)
           repo.consumeArrival(id, now)
@@ -305,26 +342,49 @@ export function createQueue(repo, returnSeconds = 180) {
     checkIn(code, queueId = MAIN, counterSlug) {
       return repo.write(() => {
         const counter = getCounter(queueId, counterSlug)
-        const arrival = repo.arrivalByCode(counter.id, code)
+        const visit = repo.arrivalByCode(queueId, code)
         const now = repo.now()
-        const visit = arrival && repo.visit(arrival.ticketId)
-        if (!visit || visit.queueId !== queueId || visit.counterId !== counter.id ||
-            arrival.expiresAt <= now || (visit.status !== 'called' && !(arrival.usedAt !== null && visit.status === 'arrived'))) {
-          throw new QueueChanged('This arrival code is unavailable for this counter. Check the ticket or mark arrival with staff.')
+        if (visit?.status === 'arrived' && visit.usedAt !== null && visit.counterId === counter.id && visit.expiresAt > now) {
+          return ticketNumber(visit)
         }
-        if (arrival.usedAt === null) {
-          repo.arrive(visit.id, now)
-          repo.consumeArrival(visit.id, now)
+        if (visit?.status !== 'called' || visit.usedAt !== null) {
+          throw new QueueChanged('Invalid arrival code. Please try again.', 'ARRIVAL_INVALID')
         }
+        if (visit.counterId !== counter.id) {
+          throw new QueueChanged('This code doesn’t match the ticket at this counter.', 'ARRIVAL_COUNTER')
+        }
+        if (visit.expiresAt <= now) {
+          const next = visit.recalledAt === null ? 'Recall the ticket to generate a new code.'
+            : 'Check the ticket before marking arrival manually.'
+          throw new QueueChanged('This arrival code has expired. ' + next, 'ARRIVAL_EXPIRED')
+        }
+        repo.arrive(visit.id, now)
+        repo.consumeArrival(visit.id, now)
         return ticketNumber(visit)
       })
     },
-    pause(queueId, counterSlug, paused, message) {
+    pause(queueId, counterSlug, paused, message, settings = {}) {
       return repo.write(() => {
         const queue = getQueue(queueId)
         if (counterSlug !== undefined) {
-          const counter = getCounter(queueId, counterSlug)
-          repo.counterPause(counter.id, paused)
+          const now = repo.now()
+          const counters = repo.counters(queueId, now)
+          const counter = getCounter(queueId, counterSlug, counters)
+          const { closed = false, reason = '', durationMinutes = null, revision, confirmLast } = settings
+          // Replaying the same break must not move its original deadline.
+          if (Boolean(counter.paused) === paused && Boolean(counter.closed) === closed &&
+              (!paused || (counter.reason === reason && counter.durationMinutes === durationMinutes))) {
+            return { paused }
+          }
+          if (revision !== undefined && counter.revision !== revision) {
+            throw new QueueChanged('Counter settings changed. Refresh the dashboard and try again.')
+          }
+          if (confirmLast === false && (paused || closed) && !counter.paused && !counter.closed &&
+              availability(queue, counters).available === 1) {
+            throw new QueueChanged('This is now the last open counter. Review the change and confirm again.')
+          }
+          const resumeAt = durationMinutes === null ? null : now + durationMinutes * 60
+          repo.setCounter(counter.id, paused, closed, reason, durationMinutes, resumeAt, counter.revision + 1)
         } else {
           repo.queuePause(queueId, paused, paused ? message : '')
         }

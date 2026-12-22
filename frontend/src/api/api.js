@@ -70,7 +70,7 @@ export const api = {
   },
   visit: (staffKey, { id, action, queue, counter }) => post('staff/visit', { id, action, queue, counter }, staffKey),
   checkIn: (staffKey, { code, queue, counter }) => post('staff/check-in', { code, queue, counter }, staffKey),
-  pause: (staffKey, { queue, counter, paused, message }) => post('staff/pause', { queue, counter, paused, message }, staffKey),
+  pause: (staffKey, settings) => post('staff/pause', settings, staffKey),
   intake: (staffKey, { queue, action, revision, capacity, message }) =>
     post('staff/intake', { queue, action, revision, capacity, message }, staffKey),
   joinCode: (staffKey, queue) => post('staff/join-code', { queue }, staffKey),

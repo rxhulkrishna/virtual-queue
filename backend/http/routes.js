@@ -7,8 +7,8 @@ const INTAKE_ACTIONS = ['open', 'close', 'end', 'capacity']
 const VISITOR_ACTIONS = ['leave', 'defer']
 const VISIT_ACTIONS = ['arrive', 'recall', 'completed', 'missed', 'cancelled', ...VISITOR_ACTIONS]
 
-export function fail(status, message) {
-  throw Object.assign(Error(message), { status })
+export function fail(status, message, publicCode) {
+  throw Object.assign(Error(message), { status, publicCode })
 }
 
 function ticketKey(key) {
@@ -47,6 +47,23 @@ function intakeChange(body) {
 function timestamp(value) {
   if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) fail(400, 'Invalid shift timestamp.')
   return value
+}
+
+function counterSettings(body, counter) {
+  const { paused, closed = false, reason = '', durationMinutes = null, confirmLast } = body
+  const hasSettings = ['closed', 'reason', 'durationMinutes', 'revision', 'confirmLast'].some(key => key in body)
+  if (!hasSettings) return
+  if (!counter || typeof closed !== 'boolean' || (closed && paused) ||
+      (confirmLast !== undefined && typeof confirmLast !== 'boolean') ||
+      typeof reason !== 'string' || reason.length > 160 || (!paused && reason)) {
+    fail(400, 'Enter a valid counter state and a pause reason of up to 160 characters.')
+  }
+  if (durationMinutes !== null && (!paused || !Number.isSafeInteger(durationMinutes) ||
+      durationMinutes < 1 || durationMinutes > 1440 || body.revision === undefined)) {
+    fail(400, 'Use the current counter revision and a break between 1 and 1440 minutes.')
+  }
+  return { closed, reason: reason.trim(), durationMinutes, confirmLast,
+    revision: body.revision === undefined ? undefined : revision(body.revision) }
 }
 
 export function createRouter(queue, staffAuth) {
@@ -90,7 +107,7 @@ export function createRouter(queue, staffAuth) {
         case '/api/events': {
           if (!['staff', 'display', 'ticket'].includes(body.view)) fail(400, 'Invalid live view.')
           const key = body.view === 'ticket' ? ticketKey(body.key) : undefined
-          const scope = queue.subscription(body.view, queueId, counter, key)
+          const scope = queue.subscription(body.view, queueId, counter, key, principal?.queues)
           if (principal?.tokenHash) {
             scope.tokenHash = principal.tokenHash
             scope.expiresAt = principal.expiresAt
@@ -109,7 +126,7 @@ export function createRouter(queue, staffAuth) {
         case '/api/ticket/action':
           if (!VISITOR_ACTIONS.includes(body.action)) fail(400, 'Invalid ticket action.')
           return queue.visitorAction(ticketKey(body.key), body.action)
-        case '/api/staff/queue': return queue.dashboard(queueId, counter, body.waitingVersion)
+        case '/api/staff/queue': return queue.dashboard(queueId, counter, body.waitingVersion, principal.queues)
         case '/api/staff/intake': return queue.changeIntake(queueId, intakeChange(body))
         case '/api/staff/walk-in': return queue.walkIn(ticketKey(body.key), queueId)
         case '/api/staff/call':
@@ -126,20 +143,22 @@ export function createRouter(queue, staffAuth) {
           return queue.transition(id(body.id), body.action, queueId, counter)
         case '/api/staff/check-in':
           rateLimit('arrival:' + address + ':' + queueId, 60, 90)
-          if (typeof body.code !== 'string' || !/^\d{8}$/.test(body.code)) fail(400, 'Enter the eight-digit arrival code.')
+          if (typeof body.code !== 'string' || !/^\d{8}$/.test(body.code)) {
+            fail(400, 'Enter an 8-digit arrival code.', 'ARRIVAL_FORMAT')
+          }
           return queue.checkIn(body.code, queueId, counter)
         case '/api/staff/pause':
           if (typeof body.paused !== 'boolean' ||
               (body.message !== undefined && (typeof body.message !== 'string' || body.message.length > 160))) {
             fail(400, 'Enter a valid pause setting and a message of up to 160 characters.')
           }
-          return queue.pause(queueId, counter, body.paused, body.message?.trim() ?? '')
+          return queue.pause(queueId, counter, body.paused, body.message?.trim() ?? '', counterSettings(body, counter))
         case '/api/staff/join-code': return queue.joinCode(queueId)
         case '/api/staff/metrics': return queue.metrics(queueId, timestamp(body.start), timestamp(body.end))
         default: fail(404, 'Unknown request.')
       }
     } catch (error) {
-      if (error instanceof QueueChanged) fail(409, error.message)
+      if (error instanceof QueueChanged) fail(409, error.message, error.code)
       if (error instanceof JoinCodeRequired) fail(403, error.message)
       if (error instanceof TicketExpired) fail(410, 'This ticket link has expired.')
       if (error instanceof TicketUnavailable) fail(404, error.message || 'Ticket unavailable. Check your private link or ask staff.')

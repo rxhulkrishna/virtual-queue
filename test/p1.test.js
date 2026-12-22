@@ -4,6 +4,8 @@ import { backup, DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import jsQR from 'jsqr'
 import { fixture } from './fixture.js'
+import { openRepository } from '../backend/repositories/tickets.js'
+import { createQueue } from '../backend/services/queue.js'
 
 const token = () => randomBytes(32).toString('hex')
 const counters = [{ id: 'counter-1', label: 'Counter 1' }, { id: 'counter-2', label: 'Counter 2' }]
@@ -230,4 +232,66 @@ test('real QR matrix decodes without exposing it through a GET URL', async t => 
   }
   assert.equal(jsQR(rgba, width, width)?.data, value)
   assert.equal((await fetch(url + '/api/qr')).status, 404)
+})
+
+test('arrival errors distinguish queue-local mistakes and expiry without revealing other queues', async t => {
+  const shared = { ...setup.queues[0], id: 'appointments', label: 'Appointments', joinCodeRequired: false }
+  const app = await fixture({ QUEUE_PILOT_CONFIG: JSON.stringify({
+    queues: [{ ...setup.queues[0], joinCodeRequired: false }, shared], staff: []
+  }) })
+  t.after(() => app.close())
+  const servers = await Promise.all([app.start(), app.start()])
+  async function post(route, body, expected = 200, server = 0) {
+    const response = await fetch(servers[server] + '/api/' + route, {
+      method: 'POST', headers: { 'Content-Type':'application/json', Authorization:'Bearer ' + app.key },
+      body: JSON.stringify(body)
+    })
+    assert.equal(response.status, expected, route)
+    return response.json()
+  }
+  const counter = 'counter-1'
+  async function reject(code, type, target = counter) {
+    const error = await post('staff/check-in', { code, counter: target }, type === 'ARRIVAL_FORMAT' ? 400 : 409)
+    assert.equal(error.code, type)
+    assert.equal(error.retryable, false)
+    return error.error
+  }
+  const key = token()
+  const {id} = await post('join', {key})
+  await post('staff/call', { head:id, counter })
+  const current = await post('ticket', {key})
+  const code = current.arrivalCode
+  const invalid = String((Number(code) + 1) % 100000000).padStart(8, '0')
+  assert.match(await reject('123', 'ARRIVAL_FORMAT'), /8-digit/)
+  const message = await reject(invalid, 'ARRIVAL_INVALID')
+  assert.match(message, /Invalid arrival code/)
+  assert.match(await reject(code, 'ARRIVAL_COUNTER', 'counter-2'), /this counter/)
+  assert.equal((await post('ticket', {key})).status, 'called')
+
+  function expire() {
+    const db = new DatabaseSync(app.database)
+    try {
+      db.exec('PRAGMA busy_timeout=5000')
+      db.prepare('UPDATE arrival_codes SET expiresAt=unixepoch()-1 WHERE ticketId=?').run(id)
+    } finally { db.close() }
+  }
+  expire()
+  const another = await post('join', {key:token()})
+  await post('staff/call', { head:another.id, counter:'counter-2' })
+  assert.match(await reject(code, 'ARRIVAL_EXPIRED'), /Recall the ticket/)
+  await post('staff/visit', {id, counter, action:'recall'})
+  const fresh = (await post('ticket', {key})).arrivalCode
+  assert.equal(await reject(code, 'ARRIVAL_INVALID'), message)
+  expire()
+  assert.match(await reject(fresh, 'ARRIVAL_EXPIRED'), /manually/)
+  await post('staff/visit', {id, counter, action:'cancelled'})
+  const otherKey = token()
+  const ticket = await post('join', {key:otherKey, queue:shared.id})
+  const repo = openRepository(app.database)
+  try {
+    createQueue(repo).call(ticket.id, shared.id, counter)
+  } finally { repo.close() }
+  const otherCode = (await post('ticket', {key:otherKey})).arrivalCode
+  assert.equal(await reject(otherCode, 'ARRIVAL_INVALID'), message)
+  assert.equal((await post('ticket', {key:otherKey})).status, 'called')
 })

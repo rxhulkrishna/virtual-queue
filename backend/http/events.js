@@ -1,4 +1,4 @@
-import { versionFor } from '../services/revisions.js'
+import { readState, versionFor } from '../services/revisions.js'
 
 function send(response, event, data = {}) {
   // A slow client can recover from its next snapshot. Never buffer a backlog.
@@ -11,16 +11,17 @@ export function createEvents(repo) {
   let heartbeatAt = Date.now() + 12000
   let checkSessions = false
 
-  function subscribe(response, { queueId, view, expiresAt, tokenHash, state }) {
-    const group = groups.get(queueId) ?? { clients: new Set(), deadline: Infinity }
-    groups.set(queueId, group)
+  function subscribe(response, { queueId, view, expiresAt, tokenHash, state, overviewIds = [] }) {
+    const key = JSON.stringify([queueId, ...overviewIds])
+    const group = groups.get(key) ?? { queueId, overviewIds, clients: new Set(), deadline: Infinity }
+    groups.set(key, group)
     const version = versionFor(state, view)
     const client = { response, view, expiresAt, tokenHash, version }
     group.clients.add(client)
-    group.deadline = Math.min(group.deadline, state.nextReturn ?? Infinity, state.codeExpiry ?? Infinity)
+    group.deadline = Math.min(group.deadline, state.deadline)
     response.on('close', () => {
       group.clients.delete(client)
-      if (!group.clients.size) groups.delete(queueId)
+      if (!group.clients.size) groups.delete(key)
     })
     response.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -38,13 +39,13 @@ export function createEvents(repo) {
     const now = Math.floor(Date.now() / 1000)
     const heartbeat = Date.now() >= heartbeatAt
     const sessions = new Map()
-    for (const [queueId, group] of groups) {
+    for (const group of groups.values()) {
       const refresh = changed || group.deadline <= now
       const versions = new Map()
       if (refresh) {
-        const state = repo.liveState(queueId, now)
+        const state = readState(repo, group.queueId, now, group.overviewIds)
         if (state) {
-          group.deadline = Math.min(state.nextReturn ?? Infinity, state.codeExpiry ?? Infinity)
+          group.deadline = state.deadline
           for (const view of ['staff', 'display', 'ticket']) versions.set(view, versionFor(state, view))
         }
       }

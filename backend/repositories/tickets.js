@@ -37,7 +37,9 @@ export function openRepository(file) {
   const changes = db.prepare('SELECT total_changes() AS local, data_version AS external FROM pragma_data_version')
   const live = db.prepare(`SELECT id, publicRevision, ticketRevision, staffRevision, metricsRevision,
     CASE WHEN joinCodeExpiresAt > ? THEN joinCodeExpiresAt END AS codeExpiry,
-    (SELECT min(returnBy) FROM tickets WHERE queueId=queues.id AND status='called' AND returnBy > ?) AS nextReturn
+    (SELECT min(returnBy) FROM tickets WHERE queueId=queues.id AND status='called' AND returnBy > ?) AS nextReturn,
+    (SELECT min(c.resumeAt) FROM queue_counters qc JOIN counters c ON c.id=qc.counterId
+      WHERE qc.queueId=queues.id AND qc.enabled=1 AND c.paused=1 AND c.resumeAt > ?) AS nextResume
     FROM queues WHERE id=? AND enabled=1`)
   const waiting = `SELECT id,number,source,joinedAt,deferredAt FROM tickets
                    WHERE queueId=? AND status='waiting' ORDER BY position,id`
@@ -46,7 +48,7 @@ export function openRepository(file) {
     ...pilotQueries(db),
     read, write,
     changes: () => changes.get(),
-    liveState: (queue, now) => live.get(now, now, queue),
+    liveState: (queue, now) => live.get(now, now, now, queue),
     now: () => get('SELECT unixepoch() AS now').now,
     close: () => db.close(),
     active: (queue, counter) => get("SELECT * FROM tickets WHERE queueId=? AND counterId=? AND status IN ('called','arrived')", queue, counter),
@@ -87,10 +89,13 @@ export function openRepository(file) {
     },
     arrivalByTicket: id => get('SELECT code,expiresAt,usedAt FROM arrival_codes WHERE ticketId=?', id),
     hasArrivalCode: code => Boolean(get('SELECT 1 FROM arrival_codes WHERE code=?', code)),
-    arrivalByCode: (counter, code) => get('SELECT * FROM arrival_codes WHERE counterId=? AND code=?', counter, code),
+    arrivalByCode: (queue, code) => get(`SELECT t.id,t.number,t.status,t.recalledAt,t.counterId,a.expiresAt,a.usedAt
+      FROM arrival_codes a JOIN tickets t ON t.id=a.ticketId AND t.counterId=a.counterId
+      WHERE t.queueId=? AND a.code=?`, queue, code),
     issueArrival: (id, counter, code, expires) => run(`INSERT INTO arrival_codes VALUES (?,?,?,?,NULL)
       ON CONFLICT(ticketId) DO UPDATE SET code=excluded.code,expiresAt=excluded.expiresAt,usedAt=NULL`, id, counter, code, expires),
     consumeArrival: (id, now) => run('UPDATE arrival_codes SET usedAt=? WHERE ticketId=? AND usedAt IS NULL', now, id),
-    purgeArrival: now => run('DELETE FROM arrival_codes WHERE expiresAt<=?', now)
+    purgeArrival: now => run(`DELETE FROM arrival_codes WHERE expiresAt<=?
+      AND NOT EXISTS (SELECT 1 FROM tickets WHERE id=arrival_codes.ticketId AND status='called')`, now)
   }
 }

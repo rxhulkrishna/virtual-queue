@@ -25,6 +25,9 @@ function pilotConfig(raw) {
     if (!queue || ![queue.id, queue.company, queue.location].every(isSlug) ||
         !isLabel(queue.label) || !isLabel(queue.locationLabel) ||
         (queue.joinCodeRequired !== undefined && typeof queue.joinCodeRequired !== 'boolean') ||
+        (queue.allowJoinWhilePaused !== undefined && typeof queue.allowJoinWhilePaused !== 'boolean') ||
+        (queue.returnSeconds !== undefined && (!Number.isSafeInteger(queue.returnSeconds) ||
+          queue.returnSeconds < 1 || queue.returnSeconds > 86400)) ||
         !Array.isArray(queue.counters) || !queue.counters.length || queueIds.has(queue.id)) {
       throw Error('QUEUE_PILOT_CONFIG contains an invalid or repeated queue')
     }

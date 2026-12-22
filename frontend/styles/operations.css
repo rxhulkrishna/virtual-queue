@@ -1,0 +1,43 @@
+#queuePicker:hover { color: var(--sub); }
+#staff .heading > div:first-child, #queueSelectors, #singleQueue { min-width: 0; max-width: 100%; }
+#queueSelectors { gap: 8px; }
+#queueSelectors button {
+  min-width: 0;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid #cdd7e8;
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  min-height: 36px;
+  font-size: .875rem;
+}
+#queueSelectors button:not(:disabled):hover { border-color: var(--blue); color: var(--blue); }
+#queueSelectors button:disabled { opacity: 1; color: var(--sub); cursor: default; }
+#queueSelectors button:disabled > span:last-child { display: none; }
+#queueSelectors button > svg { color: var(--blue); }
+#staffBranchName,#staffQueueName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#queueSelectors button > span:last-child { margin-left: auto; color: var(--sub); }
+#queueDialog .field { width: 100%; }
+#queueChoices h3 { color: var(--sub); font-size: .8125rem; margin: 17px 0 6px; }
+#queueChoices section { min-width: 0; }
+#queueNoMatch { margin-top: 16px; }
+#counterSettings { margin-top: 10px; width: 100%; border-top: 1px solid var(--line); padding: 15px 12px 4px; }
+#counterSettingsState { color: var(--ink); font-weight: 500; }
+#breakFields { display: grid; gap: 14px; }
+#counterSettingsDialog input { width: 100%; }
+@media (max-width: 925px) {
+  #queueSelectors button { min-height: 42px; }
+  #queueSelectors { gap: 6px; }
+}
+@media (max-width: 515px) {
+  #queueSelectors button { padding-inline: 8px; font-size: .8125rem; gap: 4px; }
+  #queueSelectors button > svg { display: none; }
+}
+
+.capacity-field { display: grid; gap: 6px; grid-template-columns: minmax(0,1fr); }
+#waitingLimit { grid-area: 2 / 1; appearance: textfield; padding-right: 46px; }
+#waitingLimit::-webkit-inner-spin-button,
+#waitingLimit::-webkit-outer-spin-button { appearance: none; margin: 0; }
+#clearCapacity { grid-area: 2 / 1; place-self: center end; margin-right: 4px; z-index: 1; }
+#waitingLimit:placeholder-shown + #clearCapacity { display: none; }

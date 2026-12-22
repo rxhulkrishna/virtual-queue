@@ -43,16 +43,14 @@ try {
     assert.equal(visitor.url(), privateUrl)
   }
   await checkDestination('Counter 1')
-  await second.click('#counterMenu')
-  await second.click('#pauseCounter')
+  await second.click('#quickPauseCounter')
   await first.click('#counterMenu')
   await first.click('#transferTicket')
   const destination = '#transferChoices [data-choice="counter-2"]'
   await first.locator(destination + ':disabled').waitFor()
   await first.locator(destination).getByText(/Paused/i).waitFor()
   if (process.env.PREVIEW) await first.locator('#transferDialog').screenshot({path:'/tmp/vq-paused.png'})
-  await second.click('#counterMenu')
-  await second.click('#pauseCounter')
+  await second.click('#quickPauseCounter')
   await first.locator(destination + ':enabled').waitFor()
   await first.locator(destination).press('Enter')
   await first.locator('#confirmDialog').waitFor()
@@ -65,13 +63,11 @@ try {
   await first.click('#transferTicket')
   await first.click(destination)
   await first.locator('#confirmDialog').waitFor()
-  await second.click('#counterMenu')
-  await second.click('#pauseCounter')
+  await second.click('#quickPauseCounter')
   await first.locator('#confirmDialog').waitFor({ state: 'hidden' })
   await first.getByText('That counter is no longer available.').waitFor()
   await checkDestination('Counter 1')
-  await second.click('#counterMenu')
-  await second.click('#pauseCounter')
+  await second.click('#quickPauseCounter')
 
   // Lose the response after the server commits. Retrying must preserve the transfer.
   const requests = []
