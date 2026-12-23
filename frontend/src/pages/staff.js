@@ -7,7 +7,7 @@ import { renderChoices, renderQueuePicker } from '../components/choices.js'
 import { icon } from '../components/icons.js'
 import { renderShift } from '../components/shift.js'
 import { mountArrivalScanner } from '../components/arrivals.js'
-import { formatTime, label, token } from '../shared/tickets.js'
+import { formatTime, label as ticketLabel, token } from '../shared/tickets.js'
 import { $, show, run, setTicketState } from '../shared/ui.js'
 import { confirmAction, openDialog } from '../shared/dialogs.js'
 import { displayUrl, entryRestriction, queueTitle, queueUrl, selectedQueue } from '../shared/queueContext.js'
@@ -22,7 +22,7 @@ const ACTIONS = [
   ['cancel', 'cancelled', 'Cancelled']
 ]
 
-function counterDescription(item) {
+function describeCounter(item, label) {
   const status = item.active
     ? label(item.active) + (item.status === 'called' ? ' called' : ' in service')
     : item.busy ? 'In use' : ''
@@ -126,12 +126,14 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
     return snapshot.serverTime + Math.floor((performance.now() - sampledAt) / 1000)
   }
 
+  const label = number => ticketLabel(number, snapshot?.ticketPrefix)
+  const counterDescription = item => describeCounter(item, label)
   const list = mountWaitingList(id => {
     if (!queueReady || signedOut || !snapshot.waiting.some(ticket => ticket.id === id)) return
     assistedId = id
     renderAssistance()
     $('assistDialog').showModal()
-  }, matches => tools.updateShortcut(matches))
+  }, matches => tools.updateShortcut(matches), label)
 
   function renderAssistance() {
     if (!assistedId) return
@@ -268,6 +270,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   }
 
   const tools = mountStaffTools({
+    label,
     getQueue: () => snapshot,
     issueJoinCode: () => withStaffRequest(async () => {
       const result = await api.joinCode(staffKey, queue)
@@ -688,7 +691,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
 
   function playVisit(id) {
     const valid = () => !signedOut && queueReady && activeVisit?.id === id && activeVisit.status === 'called'
-    if (valid()) void voice.speak(activeVisit.number ?? id, chosenCounter().label, undefined, valid)
+    if (valid()) void voice.speak(label(activeVisit.number ?? id), chosenCounter().label, undefined, valid)
   }
 
   $('announceAgain').onclick = async () => {

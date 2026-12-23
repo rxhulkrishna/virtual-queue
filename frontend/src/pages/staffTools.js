@@ -1,10 +1,10 @@
 import { $, show, run } from '../shared/ui.js'
-import { formatTime, label } from '../shared/tickets.js'
+import { formatTime } from '../shared/tickets.js'
 import { displayUrl, joinUrl, queueTitle, ticketUrl } from '../shared/queueContext.js'
 import { confirmAction, copyLink, openDialog } from '../shared/dialogs.js'
 import { createQrView } from '../components/arrivals.js'
 
-export function mountStaffTools({ getQueue, issueJoinCode, refreshTotals }) {
+export function mountStaffTools({ label, getQueue, issueJoinCode, refreshTotals }) {
   const dialog = $('shareDialog')
   const drawQr = createQrView($('shareQr'), () => show('shareStatus', 'The QR could not be loaded. You can still copy or open the link.'))
   const handoffs = new Map()

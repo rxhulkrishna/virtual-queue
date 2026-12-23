@@ -144,7 +144,7 @@ export function visitorAlerts() {
     if (!notify.checked) return
     try {
       notification?.close()
-      notification = new Notification('Ticket ' + label(ticket.number ?? ticket.id), {
+      notification = new Notification('Ticket ' + label(ticket.number ?? ticket.id, ticket.ticketPrefix), {
         body, tag: storage, silent: true
       })
       notification.onclick = () => window.focus()

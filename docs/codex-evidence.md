@@ -158,3 +158,9 @@ After correcting two missing imports in the privacy test, all 27 Node tests and 
 The user reported a failed test announcement. GPT-6 in Codex coordinated the browser fallback, static file registration and playback checks because the earlier speech mock could not detect an unavailable device voice. Exact variant and reasoning effort were unavailable.
 
 All 29 Node tests and 12 Chromium workflows passed. The new workflow checks non-silent Web Audio samples and playback completion with speech synthesis absent or reporting failure. The local test phrase and ticket call differed, and manual replay matched the call. A separate check with unmodified headless Chromium selected English (offline) and completed with the chime enabled. Physical speaker output was not verified. The offline recording names numbered counters and refers visitors to the display for custom labels.
+
+## 2026-12-23 · Heart voice and A–Z ticket prefixes
+
+The user selected the Kokoro Heart voice and asked for separate letter, digit and counter recordings. GPT-6 in Codex coordinated the configuration, browser playback and tests. Independent clips cover A–Z, 0–9 and numbered destinations without generating every ticket combination. The queue prefix defaults to A and applies to existing labels when changed. Numeric ticket IDs and ordering are preserved.
+
+All 31 Node tests and 12 browser workflows passed. The prefix fixture checked B001 on the staff dashboard, private ticket and public display and matched the spoken audio to the B001 recording sequence. The playback test also checked all 26 letters, longer numbers, counter variations, automatic calls and replay. The tests verified decoded playback in Chromium. Venue speakers were outside this check.

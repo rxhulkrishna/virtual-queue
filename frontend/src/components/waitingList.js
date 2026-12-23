@@ -1,4 +1,3 @@
-import { label } from '../shared/tickets.js'
 import { $, show } from '../shared/ui.js'
 import { renderChoices } from './choices.js'
 import { icon } from './icons.js'
@@ -11,7 +10,7 @@ const sources = [
 ]
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
-function ticketRow(ticket, next, manage) {
+function ticketRow(ticket, next, manage, label) {
   const row = document.createElement('tr')
   const number = label(ticket.number ?? ticket.id)
   const id = document.createElement('span')
@@ -63,7 +62,7 @@ function updateWaitTimes(list, now) {
   }
 }
 
-export function mountWaitingList(manage, onMatches) {
+export function mountWaitingList(manage, onMatches, label) {
   const list = $('line')
   const search = $('search')
   const filter = $('filterSource')
@@ -98,11 +97,11 @@ export function mountWaitingList(manage, onMatches) {
     show('pageLabel', count ? (offset + 1) + '–' + end + ' of ' + count + (count === 1 ? ' ticket' : ' tickets') : '0 tickets')
 
     // Only the unfiltered queue head can be marked next.
-    const page = JSON.stringify([tickets[0]?.id, visible])
+    const page = JSON.stringify([label(tickets[0]?.number ?? tickets[0]?.id), visible])
     if (page !== lastPage) {
       const focused = list.contains(document.activeElement) && document.activeElement.dataset.ticket
       if (count) {
-        list.replaceChildren(...visible.map(ticket => ticketRow(ticket, ticket === tickets[0], manage)))
+        list.replaceChildren(...visible.map(ticket => ticketRow(ticket, ticket === tickets[0], manage, label)))
       } else {
         const row = document.createElement('tr')
         const cell = row.insertCell()

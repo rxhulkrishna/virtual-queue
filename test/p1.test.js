@@ -6,6 +6,7 @@ import jsQR from 'jsqr'
 import { fixture } from './fixture.js'
 import { openRepository } from '../backend/repositories/tickets.js'
 import { createQueue } from '../backend/services/queue.js'
+import { loadConfig } from '../backend/config/environment.js'
 
 const token = () => randomBytes(32).toString('hex')
 const counters = [{ id: 'counter-1', label: 'Counter 1' }, { id: 'counter-2', label: 'Counter 2' }]
@@ -25,6 +26,55 @@ const setup = {
     { username: 'beta-staff', password: betaPassword, queues: ['other'] }
   ]
 }
+
+test('ticket prefixes default to A and accept only one uppercase English letter', () => {
+  const config = ticketPrefix => loadConfig({
+    QUEUE_PILOT_CONFIG: JSON.stringify({ ...setup, queues: [{ ...setup.queues[0], ticketPrefix }, ...setup.queues.slice(1)] })
+  }).pilot.queues[0]
+  assert.equal(config().ticketPrefix, 'A')
+  for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') assert.equal(config(letter).ticketPrefix, letter)
+  for (const value of [null, '', 'a', 'AA', '1', ' A', 'Ä', 1, ['A']]) {
+    assert.throws(() => config(value), /ticketPrefix/)
+  }
+})
+
+test('queue prefixes follow private recovery and staff operations without changing ticket order', async t => {
+  const main = { ...setup.queues[0], ticketPrefix: 'Z', joinCodeRequired: false }
+  const config = { ...setup, queues: [main, ...setup.queues.slice(1)] }
+  const app = await fixture({ QUEUE_PILOT_CONFIG: JSON.stringify(config) })
+  t.after(() => app.close())
+  const url = await app.start()
+  async function post(path, body = {}) {
+    const response = await fetch(url + '/api/' + path, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + app.key }
+    })
+    assert.equal(response.status, 200, path)
+    return response.json()
+  }
+  const key = token()
+  const first = await post('join', { key })
+  const second = await post('staff/walk-in', { key: token() })
+  const other = await post('join', { key: token(), queue: 'other' })
+  assert.equal(first.ticketPrefix, 'Z')
+  assert.equal(second.ticketPrefix, 'Z')
+  assert.equal(other.ticketPrefix, 'A')
+  assert.equal(other.number, first.number)
+  assert.equal((await post('ticket', { key, queue: 'other' })).ticketPrefix, 'Z')
+  const desk = await post('staff/queue')
+  assert.equal(desk.ticketPrefix, 'Z')
+  assert.equal(desk.queues[0].ticketPrefix, 'Z')
+  assert.deepEqual(desk.waiting.map(row => row.id), [first.id, second.id])
+  const counter = 'counter-1'
+  assert.equal((await post('staff/call', { head: first.id, counter, announce: true })).ticketPrefix, 'Z')
+  const board = await post('display')
+  assert.equal(board.ticketPrefix, 'Z')
+  assert.equal(board.calls[0].id, first.number)
+  assert.equal(board.announcements[0].number, first.number)
+  assert.equal((await post('queue')).ticketPrefix, 'Z')
+  const { arrivalCode } = await post('ticket', { key })
+  assert.equal((await post('staff/check-in', { counter, code: arrivalCode })).ticketPrefix, 'Z')
+})
 
 test('scoped pilot supports two counters, QR arrival, pause, fair waiting and shift totals', async t => {
   const f = await fixture({ STAFF_KEY: '', QUEUE_PILOT_CONFIG: JSON.stringify(setup) })

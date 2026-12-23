@@ -17,7 +17,7 @@ test('page routes serve the browser app and keep server files private', async t 
 
   for (const [path, type] of [
     ['/assets/waves.svg', 'image/svg+xml'],
-    ['/assets/voice-en.wav', 'audio/wav'],
+    ...['letters', 'digits', 'counters', 'phrases'].map(name => ['/assets/heart/' + name + '.wav', 'audio/wav']),
     ['/src/components/offlineVoice.js', 'text/javascript'],
     ['/src/components/choices.js', 'text/javascript'],
     ['/src/shared/dialogs.js', 'text/javascript'],
@@ -37,6 +37,8 @@ test('page routes serve the browser app and keep server files private', async t 
   }
 
   for (const path of [
+    '/assets/heart/tickets-0.mp3', '/assets/heart/af_heart.bin', '/assets/heart/test.wav',
+    '/frontend/assets/heart/letters.wav', '/assets/voice-en.wav', '/src/components/heartClips.js',
     '/assets/voice-test.wav', '/frontend/assets/voice-en.wav', '/frontend/src/components/offlineVoice.js',
     '/backend/server.js', '/backend/config/environment.js', '/backend/database/migrations/001-tickets.sql',
     '/backend/database/migrations/004-ticket-join-time.sql', '/virtual-queue-preview.html',
@@ -67,7 +69,7 @@ test('registered static files revalidate while HTML and private responses stay u
   t.after(() => f.close())
   const url = await f.start()
   for (const path of [
-    '/src/api/live.js', '/styles/main.css', '/vendor/jsqr.js', '/assets/voice-en.wav', '/src/components/offlineVoice.js'
+    '/src/api/live.js', '/styles/main.css', '/vendor/jsqr.js', '/assets/heart/letters.wav', '/src/components/offlineVoice.js'
   ]) {
     const asset = await fetch(url + path)
     assert.equal(asset.status, 200)

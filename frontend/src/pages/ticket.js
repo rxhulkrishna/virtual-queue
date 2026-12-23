@@ -67,11 +67,11 @@ export function mountTicket() {
       if (data.status === 'completed') detail += ' Completed at ' + formatTime(data.resolvedAt) + '.'
     }
 
-    show('number', label(data.number ?? data.id))
+    show('number', label(data.number ?? data.id, data.ticketPrefix))
     setTicketState($('ticketPanel'), data.returnElapsed ? 'overdue' : data.status)
     show('status', title)
     show('position', detail)
-    show('serving', outcomes[data.status] ? '' : 'Now serving · ' + label(data.current))
+    show('serving', outcomes[data.status] ? '' : 'Now serving · ' + label(data.current, data.ticketPrefix))
     $('copy').disabled = false
     $('copy').hidden = false
     $('privateLinkNote').hidden = false

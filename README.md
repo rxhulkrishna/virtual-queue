@@ -133,7 +133,7 @@ On a private ticket, open **Ticket alerts** and enable browser notifications, so
 
 Keep the ticket tab open. Browser permissions, background suspension and device audio settings can affect alerts. Closing the page stops them. If notifications are blocked, follow the live ticket or public display. Staff can still call a number aloud.
 
-In **Service controls → Voice announcements**, select the playback device and whether to announce calls and recalls automatically. Supported staff browsers default to automatic playback on this device. Voice, volume, speed and the chime are local to the selected queue and browser. Use **Test announcement** to check audio. Choose **English (offline)** to use the bundled voice. The app also uses it automatically if the browser has no voices or speech synthesis fails. This fallback uses Web Audio and a local file of English phrases and digits generated with Flite’s SLT voice. It reads numbered counters and directs visitors to the display for custom counter names. The server needs no speech software. The speaker on the called ticket repeats its number and counter without extending the deadline. **Recall** restarts the return window.
+In **Service controls → Voice announcements**, select the playback device and whether to announce calls and recalls automatically. Supported staff browsers default to automatic playback on this device. Voice, volume, speed and the chime are local to the selected queue and browser. Use **Test announcement** to check audio. The default **Heart · English (offline)** uses audio generated with the [Kokoro Heart voice](https://huggingface.co/hexgrad/Kokoro-82M). The app plays separate letter, digit and counter clips locally through Web Audio. It also uses Heart if a selected browser voice fails. Counters 1–20 have complete destination recordings. Higher counter numbers are read digit by digit, and custom names prompt visitors to check the display. The server needs no speech model or external API. The speaker on the called ticket repeats its number and counter without extending the deadline. **Recall** restarts the return window.
 
 For a shared speaker, choose **Public display** on each staff device. Open the same queue on one visible public display, select **Voice off**, enable playback and save. Repeat after reloading the display. Use its settings to test and adjust its speakers. Multiple enabled tabs in one browser profile coordinate playback. Separate devices do not share a browser lock, so enable only one display per room. The display skips the initial backlog and ignores events older than 15 seconds. Sending an announcement does not confirm that it was heard.
 
@@ -190,7 +190,7 @@ const config = {
   queues: [{
     id: 'main', company: 'demo-company', location: 'demo-location',
     locationLabel: 'Demo location', label: 'General service',
-    joinCodeRequired: false, allowJoinWhilePaused: false, returnSeconds: 180,
+    ticketPrefix: 'A', joinCodeRequired: false, allowJoinWhilePaused: false, returnSeconds: 180,
     counters: [{id:'counter-1', label:'Counter 1'}, {id:'counter-2', label:'Counter 2'}]
   }],
   staff: [{username:'operator', password:process.env.PILOT_OPERATOR_PASSWORD, queues:['main']}]
@@ -200,6 +200,8 @@ JS
 )" npm start
 unset PILOT_OPERATOR_PASSWORD
 ```
+
+Set `ticketPrefix` to one uppercase letter from `A` to `Z` for each queue. The default is `A`. A configuration change takes effect after a restart and changes the displayed label of existing tickets in that queue. Apply prefix changes between service periods and use the same configuration across server processes. Queue snapshots and staff queue profiles expose `ticketPrefix`. Compact responses may omit the default `A`. Numeric ticket fields, links and ordering remain the same.
 
 Use a unique operator password of at least 16 characters. Supply configuration through the deployment's secret store and keep it out of Git. Set `joinCodeRequired` for a queue that uses staff-issued short-lived links. With that setting, staff select **Create join QR** on the dashboard. Issuing a code replaces the previous one for the queue. For unrestricted queues, **Join QR** shows the reusable link and offers **Create short-lived join QR**.
 

@@ -101,7 +101,7 @@ export function openRepository(file) {
     },
     arrivalByTicket: id => get('SELECT code,expiresAt,usedAt FROM arrival_codes WHERE ticketId=?', id),
     hasArrivalCode: code => Boolean(get('SELECT 1 FROM arrival_codes WHERE code=?', code)),
-    arrivalByCode: (queue, code) => get(`SELECT t.id,t.number,t.status,t.recalledAt,t.counterId,a.expiresAt,a.usedAt
+    arrivalByCode: (queue, code) => get(`SELECT t.id,t.number,t.queueId,t.status,t.recalledAt,t.counterId,a.expiresAt,a.usedAt
       FROM arrival_codes a JOIN tickets t ON t.id=a.ticketId AND t.counterId=a.counterId
       WHERE t.queueId=? AND a.code=?`, queue, code),
     issueArrival: (id, counter, code, expires) => run(`INSERT INTO arrival_codes VALUES (?,?,?,?,NULL)

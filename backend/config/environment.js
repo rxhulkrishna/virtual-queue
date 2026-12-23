@@ -4,7 +4,7 @@ const isLabel = value => typeof value === 'string' && value.trim().length > 0 &&
 const defaults = {
   queues: [{
     id: 'main', company: 'demo-company', location: 'demo-location',
-    locationLabel: 'Demo location', label: 'Main counter', joinCodeRequired: false,
+    locationLabel: 'Demo location', label: 'Main counter', ticketPrefix: 'A', joinCodeRequired: false,
     counters: [{ id: 'counter-1', label: 'Counter 1' }, { id: 'counter-2', label: 'Counter 2' }]
   }],
   staff: []
@@ -33,6 +33,10 @@ function pilotConfig(raw) {
     }
     if (queue.id === 'main' && (queue.company !== 'demo-company' || queue.location !== 'demo-location')) {
       throw Error('The main queue is reserved for the original demo location. Use another queue ID for a different location.')
+    }
+    if (queue.ticketPrefix === undefined) queue.ticketPrefix = 'A'
+    if (typeof queue.ticketPrefix !== 'string' || !/^[A-Z]$/.test(queue.ticketPrefix)) {
+      throw Error('QUEUE_PILOT_CONFIG ticketPrefix must be one uppercase letter from A to Z')
     }
     const venue = queue.company + '/' + queue.location
     if (venueLabels.has(venue) && venueLabels.get(venue) !== queue.locationLabel) {

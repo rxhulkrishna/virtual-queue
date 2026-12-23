@@ -35,7 +35,7 @@ const { host, port, databaseFile, staffKey, returnSeconds, pilot } = loadConfig(
 const repository = openRepository(databaseFile)
 repository.write(() => repository.provision(pilot.queues))
 const staffAuth = createStaffAuth(repository, { staff: pilot.staff, staffKey })
-const route = createRouter(createQueue(repository, returnSeconds), staffAuth)
+const route = createRouter(createQueue(repository, returnSeconds, pilot.queues), staffAuth)
 
 const events = createEvents(repository)
 const errorCodes = {

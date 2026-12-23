@@ -45,7 +45,7 @@ export function mountDisplay() {
     const breakNotice = data.availability?.available === 0 ? 'Counters are on a break. You can still join the queue.' : ''
     show('displayNotice', ended ? '' : restriction?.notice || breakNotice)
     show('displayWaiting', ended ? '' : data.count + (data.count === 1 ? ' person waiting' : ' people waiting'))
-    const calls = JSON.stringify([ended, ended && data.intake.message, data.calls])
+    const calls = JSON.stringify([ended, ended && data.intake.message, data.ticketPrefix, data.calls])
     if (calls !== renderedCalls) {
       renderedCalls = calls
       const rows = data.calls.map(call => {
@@ -56,7 +56,7 @@ export function mountDisplay() {
         const face = document.createElement('div')
         face.className = 'passTop'
         number.className = 'num'
-        number.textContent = label(call.id)
+        number.textContent = label(call.id, data.ticketPrefix)
         destination.textContent = call.label
         face.append(destination, number)
         row.append(face)

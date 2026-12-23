@@ -4,7 +4,6 @@ import { readState, snapshot, sectionVersion } from './revisions.js'
 const RECEIPT_SECONDS = 86400
 const JOIN_CODE_SECONDS = 300
 const MAIN = 'main'
-const ticketNumber = ({ id, number }) => ({ id, number })
 const hash = value => createHash('sha256').update(value).digest('hex')
 
 const INTAKE_STATES = { close: 'draining', end: 'ended', open: 'open' }
@@ -35,7 +34,12 @@ export class QueueChanged extends Error {
 }
 export class JoinCodeRequired extends Error {}
 
-export function createQueue(repo, returnSeconds = 180) {
+export function createQueue(repo, returnSeconds = 180, queues = []) {
+  const prefixes = new Map(queues.map(({ id, ticketPrefix }) => [id, ticketPrefix]))
+  const prefix = id => prefixes.get(id) ?? 'A'
+  const compactPrefix = id => prefix(id) === 'A' ? {} : { ticketPrefix: prefix(id) }
+  const ticketNumber = ({ id, number, queueId }) => ({ id, number, ...compactPrefix(queueId) })
+
   function getQueue(id) {
     const queue = repo.queue(id)
     if (!queue) throw new TicketUnavailable('Queue unavailable.')
@@ -51,7 +55,7 @@ export function createQueue(repo, returnSeconds = 180) {
   function overview(queue, now, counters = repo.counters(queue.id, now)) {
     const { id, label, companyId, locationId, location, paused } = queue
     const count = repo.count(id)
-    return { id, label, companyId, locationId, location, count, paused: Boolean(paused),
+    return { id, label, ticketPrefix: prefix(id), companyId, locationId, location, count, paused: Boolean(paused),
       intake: intakeStatus(queue, count), availability: availability(queue, counters) }
   }
 
@@ -81,7 +85,7 @@ export function createQueue(repo, returnSeconds = 180) {
     const counter = repo.namedCounter(ticket.counterId)
     const arrival = status === 'called' ? repo.arrivalByTicket(id) : null
     return snapshot(repo, 'ticket', {
-      id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label,
+      id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label, ticketPrefix: prefix(queueId),
       recalledAt: ticket.recalledAt, serverTime: now,
       paused: Boolean(queue.paused), message: queue.pauseMessage,
       availability: availability(queue, repo.counters(queueId, now)),
@@ -164,10 +168,13 @@ export function createQueue(repo, returnSeconds = 180) {
       if (view === 'staff') getCounter(queueId, counter)
       return { view, queueId, expiresAt, overviewIds, state: readState(repo, queueId, now, overviewIds) }
     }),
-    queueProfiles: ids => repo.read(() => ids.map(id => getQueue(id)).map(({ id, label, location }) => ({ id, label, location }))),
+    queueProfiles: ids => repo.read(() => ids.map(id => {
+      const { label, location } = getQueue(id)
+      return { id, label, location, ticketPrefix: prefix(id) }
+    })),
     summary: (queueId = MAIN) => repo.read(() => {
       getQueue(queueId)
-      return { count: repo.count(queueId), current: repo.calls(queueId)[0]?.id ?? null }
+      return { count: repo.count(queueId), current: repo.calls(queueId)[0]?.id ?? null, ...compactPrefix(queueId) }
     }),
     display: (queueId = MAIN, joinCode) => repo.read(() => {
       const queue = getQueue(queueId)
@@ -175,6 +182,7 @@ export function createQueue(repo, returnSeconds = 180) {
       const count = repo.count(queueId)
       const now = repo.now()
       return snapshot(repo, 'display', {
+        ticketPrefix: prefix(queueId),
         announcements: repo.announcements(queueId, now), serverTime: now,
         availability: availability(queue, repo.counters(queueId, now)),
         queue: queueId, label, location, count, paused: Boolean(paused), intake: intakeStatus(queue, count),
@@ -201,6 +209,7 @@ export function createQueue(repo, returnSeconds = 180) {
         repo.waiting(queueId).map(({ deferredAt, ...row }) => ({ ...row, canDefer: deferredAt === null }))
       const selected = overview(queue, serverTime, counters)
       return snapshot(repo, 'staff', {
+        ticketPrefix: selected.ticketPrefix,
         queues: overviewIds.map(id => id === queueId ? selected : overview(getQueue(id), serverTime)),
         availability: selected.availability, returnSeconds: queue.returnSeconds ?? returnSeconds,
         allowJoinWhilePaused: selected.availability.allowJoinWhilePaused,

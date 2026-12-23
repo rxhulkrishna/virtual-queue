@@ -38,6 +38,8 @@ try {
     await staff.click('#voiceSettings')
   }
   await settings()
+  assert.equal(await staff.inputValue('#voiceName'), 'offline')
+  assert.equal(await staff.innerText('#voiceName option:checked'), 'Heart · English (offline)')
   await staff.selectOption('#voiceName', 'local')
   await staff.locator('#voiceVolume').fill('60')
   await staff.locator('#voiceRate').fill('105')
@@ -75,6 +77,8 @@ try {
   const displays = [await open('/display'), await open('/display')]
   for (const page of displays) {
     await page.click('#displayVoice')
+    assert.equal(await page.inputValue('#voiceName'), 'offline')
+    await page.selectOption('#voiceName', 'local')
     await page.check('#voiceAuto')
     await page.uncheck('#voiceChime')
     await page.click('#saveVoice')
@@ -114,7 +118,7 @@ try {
   await staff.click('#announceAgain')
   await checkCount(4)
   assert.deepEqual(errors, [])
-  console.log('Passed: local voice, preferences, replay, recall, display routing, duplicate tabs and manual-only calls')
+  console.log('Passed: Heart default, system voice, preferences, replay, recall, display routing, duplicate tabs and manual-only calls')
 } finally {
   await browser.close()
   await app.close()

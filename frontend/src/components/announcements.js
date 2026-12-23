@@ -35,7 +35,8 @@ export function mountAnnouncements({ display = false, report }) {
     seen = null
     let saved
     try { saved = JSON.parse(localStorage.getItem(storageKey())) } catch {}
-    settings = { output: 'staff', auto: supported, chime: true, volume: 80, rate: 95, voice: '', ...saved }
+    settings = { output: 'staff', auto: supported, chime: true, volume: 80, rate: 100, ...saved }
+    settings.voice = saved?.voice || (window.AudioContext ? 'offline' : '')
     // A display needs a user gesture to start audio on each page load.
     if (display) settings.auto = false
     summary()
@@ -119,7 +120,7 @@ export function mountAnnouncements({ display = false, report }) {
       if (prefs.chime) await chime(prefs.volume / 100)
       if (!ready()) return
       const available = voices()
-      if (native && prefs.voice !== 'offline' && (available.length || !audio)) {
+      if (native && (prefs.voice !== 'offline' || !audio) && (available.length || !audio)) {
         const spoken = [...label(number)].map(c => digits[c] ?? c).join(' ')
         const text = test ? 'This is a test announcement.' :
           'Ticket number ' + spoken + ', please proceed to ' + destination + '.'
@@ -153,8 +154,8 @@ export function mountAnnouncements({ display = false, report }) {
     const selected = $('voiceName').value || settings.voice
     const available = voices()
     const options = available.map(v => new Option(v.name + ' (' + v.lang + ')', v.voiceURI))
-    if (window.AudioContext) options.unshift(new Option('English (offline)', 'offline'))
-    if (available.length || !options.length) options.unshift(new Option('Default English voice', ''))
+    if (window.AudioContext) options.unshift(new Option('Heart · English (offline)', 'offline'))
+    if (available.length || !options.length) options.push(new Option('Browser default', 'browser'))
     $('voiceName').replaceChildren(...options)
     if (options.some(option => option.value === selected)) $('voiceName').value = selected
   }
@@ -228,7 +229,7 @@ export function mountAnnouncements({ display = false, report }) {
           if (recent.includes(event.eventId)) return
           localStorage.setItem(key, JSON.stringify([...recent.slice(-63), event.eventId]))
         } catch {}
-        speak(event.number, event.label, settings, () => settings.auto && seen.has(event.eventId))
+        speak(label(event.number, data.ticketPrefix), event.label, settings, () => settings.auto && seen.has(event.eventId))
       }
       if (navigator.locks) void navigator.locks.request('display-voice:' + queue, claim)
       else claim()
