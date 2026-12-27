@@ -238,7 +238,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
     return true
   }
 
-  async function withStaffRequest(operation) {
+  async function withStaffRequest(operation, reconcileWrite = false) {
     if (signedOut || activeRequest) return
     actionVersion++
     activeRequest = true
@@ -249,7 +249,13 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
       return await operation()
     } catch (error) {
       if (sessionError(error)) return
-      if (error.retryable || (error.status === 409 && !['ARRIVAL_INVALID', 'ARRIVAL_COUNTER'].includes(error.code))) live?.retry()
+      const uncertain = error.retryable && error.status !== 429
+      if (reconcileWrite && uncertain) {
+        pauseQueueControls()
+        show('connection', 'Checking the current queue before you continue…')
+      }
+      if (uncertain ||
+          (error.status === 409 && !['ARRIVAL_INVALID', 'ARRIVAL_COUNTER'].includes(error.code))) live?.retry(error)
       throw error
     } finally {
       activeRequest = false
@@ -492,7 +498,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
         notify('')
         if ([401, 403].includes(error.status)) throw error
         pauseQueueControls()
-        live.retry()
+        live.retry(error)
         if (error.status && error.status < 500) throw error
         show('connection', 'Could not confirm the transfer. Checking the counter…')
         return
@@ -589,7 +595,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
       pauseQueueControls()
       savedPendingRefresh = true
       show('connection', 'Saved. Refreshing the waiting list…')
-      live.retry()
+      live.retry(error)
     }
   }
 
@@ -675,7 +681,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   }))
 
   $('add').onclick = async () => {
-    await run($('add'), () => withStaffRequest(addWalkIn))
+    await run($('add'), () => withStaffRequest(addWalkIn, true))
     if (!signedOut) renderControls()
   }
   async function addWalkIn() {
@@ -742,7 +748,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
       notify('Called ' + label(data.number ?? data.id) + '.')
       await refreshAfterSave()
       if (output === 'staff') playVisit(data.id)
-    }))
+    }, true))
     if (signedOut) return
     renderControls()
     if (moveFocus) focusAfterAction($('call'), $('arrive'))

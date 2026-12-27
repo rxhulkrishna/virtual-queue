@@ -178,3 +178,13 @@ The user requested a simpler page without the row of navigation tabs. Codex repl
 Chromium verified the HTTP 404 response, one recovery link, no horizontal overflow at 320 and 1280 pixels, and keyboard activation back to the home page. The desktop and mobile renders were reviewed with the existing color and focus tokens.
 
 All 34 Node tests and 13 Chromium workflows passed.
+
+## Iteration 5A · Error handling and recovery
+
+The user approved starting Iteration 5. Codex split server and public-screen work, then checked the integrated staff recovery workflow. Rate-limited responses carry the remaining wait in `Retry-After`. A busy database returns a short retry hint. The browser respects retry hints on live reads and streams and replays only writes that have a server-enforced request key.
+
+Connection failures hide outdated public calls and QR instructions. A visitor can still copy the last known private link. Chromium checks the same ticket and arrival code after reconnecting and verifies that missing queues are not polled. The live fixture also drops successful staff responses after the server commits. It checks that retries reuse the original key and preserve capacity and queue order.
+
+The first regression run caught a change to the existing ability to add a walk-in while the staff list refreshes. That ability was restored. The intake test still covers manual recovery by dropping both the first response and the automatic retry. Desktop and mobile error states were reviewed at 1280 and 320 pixels. Venue hardware and long-running display checks remain for the pilot rehearsal.
+
+All 37 Node tests and 15 Chromium workflows passed on isolated queues. The idle check recorded zero extra API requests.

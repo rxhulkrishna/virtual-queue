@@ -12,7 +12,16 @@ const messages = {
   403: 'You do not have access to this queue.',
   404: 'This item could not be found.',
   429: 'Too many requests. Try again in a moment.',
+  500: 'Something went wrong on the server. Try again.',
+  502: 'The server returned an incomplete response. Try again.',
   503: 'Service is temporarily unavailable.'
+}
+
+export function retryAfterMs(response) {
+  const value = response.headers.get('Retry-After')?.trim()
+  if (!value) return 0
+  const duration = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
+  return Number.isFinite(duration) ? Math.min(2147483647, Math.max(0, duration)) : 0
 }
 
 export function connectionError(cause) {
@@ -34,16 +43,31 @@ async function post(path, body, staffKey) {
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw connectionError(error)
   }
-  if (!response.ok || !data || typeof data !== 'object') {
+  if (!response.ok || !data || typeof data !== 'object' || Array.isArray(data)) {
     const status = response.ok ? 502 : response.status
-    const message = data?.error || messages[status] || 'The server could not complete the request.'
+    const delay = retryAfterMs(response)
+    const instruction = delay && status === 429
+      ? 'Too many requests. Try again in ' + Math.ceil(delay / 1000) + ' seconds.' : ''
+    const message = instruction || (typeof data?.error === 'string' && data.error) ||
+      messages[status] || 'The server could not complete the request.'
     throw Object.assign(Error(message), {
       status, code: data?.code || 'invalid_response', requestId: data?.requestId,
+      retryAfterMs: delay,
       retryable: data?.retryable ?? (status >= 500 || status === 408 || status === 429)
     })
   }
   Object.defineProperty(data, 'queueVersion', { value: response.headers.get('X-Queue-Version') })
   return data
+}
+
+async function retryWrite(path, body, staffKey) {
+  try {
+    return await post(path, body, staffKey)
+  } catch (error) {
+    // Replay only requests with a server-enforced idempotency key.
+    if (!navigator.onLine || !error.retryable || error.status === 429 || error.retryAfterMs) throw error
+    return post(path, body, staffKey)
+  }
 }
 
 export const api = {
@@ -57,21 +81,13 @@ export const api = {
   signOut: staffKey => post('staff/logout', {}, staffKey),
   profile: staffKey => post('staff/profile', {}, staffKey),
   dashboard: (staffKey, queue, counter, waitingVersion) => post('staff/queue', { queue, counter, waitingVersion }, staffKey),
-  walkIn: (staffKey, key, queue) => post('staff/walk-in', { key, queue }, staffKey),
+  walkIn: (staffKey, key, queue) => retryWrite('staff/walk-in', { key, queue }, staffKey),
   call: (staffKey, { head, queue, counter, requestId, announce }) =>
-    post('staff/call', { head, queue, counter, requestId, announce }, staffKey),
+    retryWrite('staff/call', { head, queue, counter, requestId, announce }, staffKey),
   announce: (staffKey, { id, queue, counter, requestId }) =>
     post('staff/announce', { id, queue, counter, requestId }, staffKey),
-  async transfer(staffKey, { id, queue, counter, destination, requestId }) {
-    const body = { id, queue, counter, destination, requestId }
-    try {
-      return await post('staff/transfer', body, staffKey)
-    } catch (error) {
-      if (error.status && error.status < 500) throw error
-      // If the response was lost after commit, replay the same request exactly once.
-      return post('staff/transfer', body, staffKey)
-    }
-  },
+  transfer: (staffKey, { id, queue, counter, destination, requestId }) =>
+    retryWrite('staff/transfer', { id, queue, counter, destination, requestId }, staffKey),
   visit: (staffKey, { id, action, queue, counter, announce }) =>
     post('staff/visit', { id, action, queue, counter, announce }, staffKey),
   checkIn: (staffKey, { code, queue, counter }) => post('staff/check-in', { code, queue, counter }, staffKey),

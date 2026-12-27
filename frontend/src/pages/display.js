@@ -42,6 +42,7 @@ export function mountDisplay() {
     show('displayLocation', queueTitle(data.label, data.location))
     const ended = data.intake?.state === 'ended'
     show('displayTitle', ended ? 'Service has ended' : 'Now serving')
+    $('displayCalls').hidden = false
     const breakNotice = data.availability?.available === 0 ? 'Counters are on a break. You can still join the queue.' : ''
     show('displayNotice', ended ? '' : restriction?.notice || breakNotice)
     show('displayWaiting', ended ? '' : data.count + (data.count === 1 ? ' person waiting' : ' people waiting'))
@@ -100,14 +101,23 @@ export function mountDisplay() {
       $('displayJoinLink').removeAttribute('href')
     }
   }, error => {
+    const missing = error.status === 404 || error.status === 400
     show('displayState', error.code === 'offline' ? 'Offline' : 'Unavailable')
     $('displayState').dataset.state = 'offline'
-    show('displayJoinTitle', 'Join the queue')
-    show('displayJoinHint', error.retryable ? 'Ask staff for help while the display reconnects.' : 'Ask staff for help.')
+    show('displayTitle', missing ? 'Queue not found' : 'Live display unavailable')
+    show('displayNotice', '')
+    show('displayWaiting', '')
+    $('displayCalls').hidden = true
+    show('displayJoinTitle', 'Ask staff for help')
+    show('displayJoinHint', missing ? 'Ask staff for the current queue link.'
+      : 'Check your private ticket or ask staff if your number has been called.')
+    $('displayAssist').hidden = true
     $('visitorView').href = joinUrl(queue)
     $('displayQr').hidden = true
     $('displayJoinLink').hidden = true
     renderedJoin = undefined
-    if (error.status === 404) show('displayJoinHint', 'This queue could not be found.')
+    show('connection', error.code === 'offline' ? 'This display will update when it reconnects.'
+      : error.retryable ? 'Trying to reconnect…' : '')
+    return true
   })
 }

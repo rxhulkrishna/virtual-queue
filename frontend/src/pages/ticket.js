@@ -20,6 +20,7 @@ export function mountTicket() {
   const alerts = visitorAlerts()
   let lastChecked
   let ticket
+  let fresh = false
   let confirming
   const updateQr = createQrView($('arrivalQr'), () => show('arrivalQrError', 'Use the code below if the QR is unavailable.'))
 
@@ -34,6 +35,7 @@ export function mountTicket() {
   function render(data) {
     lastChecked = new Date()
     ticket = data
+    fresh = true
     alerts.update(outcomes[data.status] ? null : data)
     if (confirming && !data[confirming]) $('confirmDialog').close()
     if (data.queue && data.queue !== queue) {
@@ -95,27 +97,31 @@ export function mountTicket() {
   }
 
   function onLoadError(error) {
+    fresh = false
+    if (confirming) $('confirmDialog').close()
+    $('manageTicket').hidden = true
+    $('ticketArrival').hidden = true
+    $('ticketNotice').hidden = true
+    show('serving', '')
     if (error.retryable === false) {
       ticket = null
       alerts.update(null)
-      $('confirmDialog').close()
       show('number', '')
       setTicketState($('ticketPanel'), 'unavailable')
       show('status', error.status === 410 ? 'Ticket link expired' : 'Ticket link unavailable')
       show('position', 'Check the full link or ask staff for help.')
-      show('serving', '')
       show('connection', '')
       $('copy').hidden = true
       $('privateLinkNote').hidden = true
       $('joinAgain').hidden = false
-      $('manageTicket').hidden = true
-      $('ticketArrival').hidden = true
-      $('ticketNotice').hidden = true
       updateQr('', '')
     } else {
-      show('connection', lastChecked
-        ? 'Live updates paused. Last checked at ' + lastChecked.toLocaleTimeString() + '. Retrying…'
-        : 'Unable to load ticket. Retrying…')
+      setTicketState($('ticketPanel'), 'unavailable')
+      show('status', 'Ticket status unavailable')
+      show('position', lastChecked ? 'Keep this page open. Check the public display or ask staff if your number has been called.' : '')
+      const checked = lastChecked ? ' Last checked at ' + lastChecked.toLocaleTimeString() + '.' : ''
+      show('connection', error.code === 'offline' ? 'You’re offline.' + checked + ' Live updates will resume when you reconnect.'
+        : error.message + checked + ' Retrying…')
     }
     return true
   }
@@ -127,7 +133,7 @@ export function mountTicket() {
     ['leaveTicket', 'leave', 'canLeave']
   ]) {
     $(id).onclick = async () => {
-      if (!ticket?.[permission]) return
+      if (!fresh || !ticket?.[permission]) return
       const moveFocus = document.activeElement === $(id)
       const defer = action === 'defer'
       const position = Number.isInteger(ticket.deferAhead) ? ', currently position ' + (ticket.deferAhead + 1) : ''
@@ -140,7 +146,7 @@ export function mountTicket() {
         label: defer ? 'Defer once' : 'Leave queue', danger: !defer
       })
       confirming = undefined
-      if (!confirmed || !ticket?.[permission]) return
+      if (!confirmed || !fresh || !ticket?.[permission]) return
       await run($(id), async () => update(await api.ticketAction(key, action)))
       if (moveFocus && document.activeElement === document.body) {
         const next = [$(id), $('leaveTicket'), $('joinAgain')].find(button => !button.closest('[hidden]') && !button.disabled)

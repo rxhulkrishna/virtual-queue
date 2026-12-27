@@ -19,7 +19,7 @@ export function mountHome() {
     const needsCode = code ? !snapshot?.joinCodeValid : snapshot?.joinCodeRequired
     show('joinLabel', saved ? 'Reopen my ticket' : pending ? 'Retry joining' : 'Join queue')
     $('join').disabled = !saved && (!ready || Boolean((restriction || needsCode) && !pending))
-    $('joinAssist').hidden = Boolean(restriction)
+    $('joinAssist').hidden = !ready || Boolean(restriction)
     const notice = restriction?.notice || (ready && needsCode && !saved && !pending
       ? 'Scan the current join QR at the venue or ask staff for a ticket.' : '')
     show('joinNotice', notice)
@@ -45,9 +45,17 @@ export function mountHome() {
     renderAction()
   }, error => {
     ready = false
+    snapshot = undefined
+    const missing = error.status === 404 || error.status === 400
     show('homeState', error.code === 'offline' ? 'Offline' : 'Unavailable')
     $('homeState').dataset.state = 'offline'
+    renderStats({ count: '—', current: '—' })
+    show('joinIntro', missing ? 'Queue not found.' : 'Queue status is unavailable.')
     renderAction()
+    show('connection', missing ? 'Check your join link or ask staff for the current QR code.'
+      : error.code === 'offline' ? 'Reconnect to check whether the queue is open.'
+        : error.message + (error.retryable ? ' Retrying…' : ' Ask staff for help.'))
+    return true
   })
 
   renderAction()

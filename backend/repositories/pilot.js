@@ -85,16 +85,16 @@ export function pilotQueries(db) {
     },
     endSession: hash => run('DELETE FROM staff_sessions WHERE tokenHash=?', hash),
     useRateLimit(hash, now, window, limit) {
-      const { hits } = get(`INSERT INTO rate_windows VALUES (?,?,1) ON CONFLICT(keyHash) DO UPDATE
+      const { hits, startAt } = get(`INSERT INTO rate_windows VALUES (?,?,1) ON CONFLICT(keyHash) DO UPDATE
         SET startAt=CASE WHEN startAt <= ? THEN excluded.startAt ELSE startAt END,
-            hits=CASE WHEN startAt <= ? THEN 1 ELSE min(hits+1,?) END RETURNING hits`,
+            hits=CASE WHEN startAt <= ? THEN 1 ELSE min(hits+1,?) END RETURNING hits,startAt`,
       hash, now, now-window, now-window, limit+1)
       // Avoid keeping old request buckets indefinitely during continuous use.
       if (now >= nextCleanup) {
         run('DELETE FROM rate_windows WHERE startAt<?', now-3600)
         nextCleanup = now + 300
       }
-      return hits <= limit
+      return hits <= limit ? 0 : startAt + window - now
     }
   }
 }

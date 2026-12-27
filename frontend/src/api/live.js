@@ -1,4 +1,4 @@
-import { request } from './api.js'
+import { request, retryAfterMs } from './api.js'
 import { API_BASE, REQUEST_TIMEOUT_MS, STREAM_TIMEOUT_MS, POLL_INTERVAL_MS, IDLE_POLL_INTERVAL_MS } from '../config/client.js'
 
 const labels = {
@@ -18,6 +18,7 @@ async function stream(body, staffKey, controller, receive) {
   try {
     const response = await fetch(API_BASE + 'events', request(body, staffKey, controller.signal))
     if ([401, 403, 410].includes(response.status)) return receive('expired')
+    if (response.status === 429 || response.status === 503) return retryAfterMs(response)
     if (!response.ok || !response.headers.get('content-type')?.startsWith('text/event-stream')) return
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
     let ready = false
@@ -61,6 +62,8 @@ export function watch({ body, staffKey, refresh, initial, busy, offline, backgro
   let suspended = false
   let pendingVersion
   let forced = false
+  let readNotBefore = 0
+  let streamNotBefore = 0
   const paused = () => stopped || suspended || (document.hidden && !background?.enabled) || !navigator.onLine
   const backoff = attempts => Math.min(1000 * 2 ** (attempts - 1), 30000)
 
@@ -75,11 +78,12 @@ export function watch({ body, staffKey, refresh, initial, busy, offline, backgro
 
   function scheduleRead(delay = 0) {
     clearTimeout(readTimer)
-    if (!paused() && !reading) readTimer = setTimeout(read, delay)
+    if (!paused() && !reading) readTimer = setTimeout(read, Math.max(delay, readNotBefore - performance.now()))
   }
 
-  function retry() {
+  function retry(error) {
     if (stopped) return
+    if (error?.retryAfterMs) readNotBefore = Math.max(readNotBefore, performance.now() + error.retryAfterMs)
     forced = true
     readFailures++
     status(navigator.onLine ? 'reconnecting' : 'offline')
@@ -90,6 +94,7 @@ export function watch({ body, staffKey, refresh, initial, busy, offline, backgro
     if (stopped) return
     snapshot = data
     readFailures = 0
+    readNotBefore = 0
     forced = false
     if (pendingVersion === data.queueVersion) pendingVersion = undefined
     if (!pendingVersion) clearTimeout(readTimer)
@@ -118,7 +123,7 @@ export function watch({ body, staffKey, refresh, initial, busy, offline, backgro
       else forced = true
     } catch (error) {
       if (error.retryable === false) stop()
-      else retry()
+      else retry(error)
     } finally {
       reading = false
       if (!stopped && (forced || pendingVersion)) scheduleRead(readFailures ? backoff(readFailures) : 200)
@@ -140,9 +145,13 @@ export function watch({ body, staffKey, refresh, initial, busy, offline, backgro
   async function connect() {
     reconnectTimer = undefined
     if (paused() || transport) return
+    if (streamNotBefore > performance.now()) {
+      reconnectTimer = setTimeout(connect, streamNotBefore - performance.now())
+      return
+    }
     const controller = transport = new AbortController()
     try {
-      await stream(body, staffKey, controller, (type, version) => {
+      const delay = await stream(body, staffKey, controller, (type, version) => {
         if (transport !== controller) return
         if (type === 'expired') {
           forced = true
@@ -159,6 +168,7 @@ export function watch({ body, staffKey, refresh, initial, busy, offline, backgro
           if (!readFailures) scheduleRead()
         }
       })
+      if (delay) streamNotBefore = performance.now() + delay
     } catch {
       // A closed socket, malformed stream or buffering proxy all use the same fallback.
     } finally {
@@ -168,7 +178,7 @@ export function watch({ body, staffKey, refresh, initial, busy, offline, backgro
         if (!paused()) {
           status('polling')
           if (!failures) fallback()
-          reconnectTimer = setTimeout(connect, backoff(++failures))
+          reconnectTimer = setTimeout(connect, Math.max(backoff(++failures), streamNotBefore - performance.now()))
         }
       }
     }

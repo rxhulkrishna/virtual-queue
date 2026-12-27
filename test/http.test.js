@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
 import { fixture } from './fixture.js'
+import { openRepository } from '../backend/repositories/tickets.js'
 
 test('page routes serve the browser app and keep server files private', async t => {
   const app = await fixture()
@@ -87,4 +89,76 @@ test('registered static files revalidate while HTML and private responses stay u
   const api = await fetch(url + '/api/missing')
   assert.equal(api.status, 404)
   assert.equal((await api.json()).code, 'NOT_FOUND')
+})
+
+test('rate-limit delay follows the same window even when blocked requests repeat', async t => {
+  const app = await fixture()
+  t.after(() => app.close())
+  const repo = openRepository(app.database)
+  try {
+    const attempt = now => repo.write(() => repo.useRateLimit('fixture', now, 60, 2))
+    assert.equal(attempt(100), 0)
+    assert.equal(attempt(101), 0)
+    assert.equal(attempt(120), 40)
+    assert.equal(attempt(159), 1)
+    assert.equal(attempt(160), 0)
+  } finally {
+    repo.close()
+  }
+})
+
+test('rate limits advertise the remaining window without exposing bucket details', async t => {
+  const app = await fixture()
+  t.after(() => app.close())
+  const url = await app.start()
+  const headers = { 'Content-Type': 'application/json' }
+  const attempt = () => fetch(url + '/api/staff/login', { method: 'POST', headers, body: '{}' })
+  const initial = await attempt()
+  assert.equal(initial.status, 400)
+  assert.equal(initial.headers.get('Retry-After'), null)
+
+  const db = new DatabaseSync(app.database)
+  try {
+    db.exec('UPDATE rate_windows SET hits=30, startAt=unixepoch()-45')
+    const limited = await attempt()
+    assert.equal(limited.status, 429)
+    assert.equal(limited.headers.get('Cache-Control'), 'no-store')
+    assert.match(limited.headers.get('Retry-After'), /^\d+$/)
+    const delay = Number(limited.headers.get('Retry-After'))
+    assert.ok(delay > 0 && delay <= 15)
+    const { code, retryable, requestId } = await limited.json()
+    assert.equal(code, 'RATE_LIMITED')
+    assert.equal(retryable, true)
+    assert.ok(requestId)
+    db.exec('UPDATE rate_windows SET startAt=unixepoch()-60')
+    assert.equal((await attempt()).status, 400)
+  } finally {
+    db.close()
+  }
+})
+
+test('database contention gives clients a short retry hint without leaking implementation details', async t => {
+  const app = await fixture()
+  t.after(() => app.close())
+  const url = await app.start()
+  const db = new DatabaseSync(app.database)
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    const response = await fetch(url + '/api/staff/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      signal: AbortSignal.timeout(10000)
+    })
+    assert.equal(response.status, 503)
+    assert.equal(response.headers.get('Retry-After'), '1')
+    assert.equal(response.headers.get('Cache-Control'), 'no-store')
+    const { error, code, retryable, requestId } = await response.json()
+    assert.equal(error, 'Queue unavailable. Try again.')
+    assert.equal(code, 'UNAVAILABLE')
+    assert.equal(retryable, true)
+    assert.ok(requestId)
+  } finally {
+    db.close()
+  }
 })

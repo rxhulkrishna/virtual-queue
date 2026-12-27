@@ -89,11 +89,15 @@ try {
   await staff.click('#call')
   await state(next, '#homeState', 'Open')
   await board.locator('#displayQr canvas').waitFor()
+  let writes = 0
   await staff.route('**/api/staff/walk-in', async route => {
-    const result = await route.fetch()
-    assert.equal(result.status(), 200)
+    // Save the first write, then lose the response and the automatic retry.
+    if (++writes === 1) {
+      const result = await route.fetch()
+      assert.equal(result.status(), 200)
+    }
     await route.abort()
-  }, { times: 1 })
+  }, { times: 2 })
   await staff.click('#add')
   await state(staff, '#queueState', 'Full')
   await staff.getByRole('button', { name: 'Retry walk-in' }).click()

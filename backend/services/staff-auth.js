@@ -42,7 +42,7 @@ export function createStaffAuth(repo, { staff, staffKey }) {
     logout(session) {
       if (session.tokenHash) repo.write(() => repo.endSession(session.tokenHash))
     },
-    allowed(bucket, seconds, limit) {
+    rateLimitDelay(bucket, seconds, limit) {
       return repo.write(() => repo.useRateLimit(digest(bucket), repo.now(), seconds, limit))
     }
   }

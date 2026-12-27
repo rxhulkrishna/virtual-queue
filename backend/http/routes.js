@@ -7,8 +7,8 @@ const INTAKE_ACTIONS = ['open', 'close', 'end', 'capacity']
 const VISITOR_ACTIONS = ['leave', 'defer']
 const VISIT_ACTIONS = ['arrive', 'recall', 'completed', 'missed', 'cancelled', ...VISITOR_ACTIONS]
 
-export function fail(status, message, publicCode) {
-  throw Object.assign(Error(message), { status, publicCode })
+export function fail(status, message, publicCode, retryAfter) {
+  throw Object.assign(Error(message), { status, publicCode, retryAfter })
 }
 
 function ticketKey(key) {
@@ -73,7 +73,8 @@ function counterSettings(body, counter) {
 
 export function createRouter(queue, staffAuth) {
   function rateLimit(bucket, seconds, maximum) {
-    if (!staffAuth.allowed(bucket, seconds, maximum)) fail(429, 'Too many attempts. Wait a moment and try again.')
+    const retryAfter = staffAuth.rateLimitDelay(bucket, seconds, maximum)
+    if (retryAfter > 0) fail(429, 'Too many attempts. Wait and try again.', 'RATE_LIMITED', retryAfter)
   }
 
   return (path, body, auth, address = 'local', { cookieSession = false, expectedUsername } = {}) => {

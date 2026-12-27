@@ -49,3 +49,13 @@ The local pilot uses company, location, queue and counter configuration. Cross-c
 - **Wait estimates.** Once completed visits provide enough timing data, compare a predicted range with observed waits. Fall back to the number ahead when estimates are unreliable.
 - **Call alerts.** If visitors miss turns with the page closed, trial opt-in notifications with a generic message and a clear opt-out. Keep the public board and verbal calls available.
 - **Release readiness.** Run API and browser tests in CI, verify a clean installation and migration with synthetic fixtures, and tag a reproducible release.
+
+## Iteration 5 · Pilot hardening
+
+| Priority | Check | Acceptance |
+| --- | --- | --- |
+| 5A · Error recovery | Exercise lost responses, rate limits, offline screens and invalid links. | One walk-in or call per request key. The browser honors retry hints. Reconnected visitors recover the same ticket. |
+| 5B · Usability and accessibility | Review desktop, tablet and phone layouts, keyboard focus, error announcements and loading states. | Staff can complete an active visit by keyboard. Visitors can recover and present their ticket at narrow widths and enlarged text. |
+| 5C · Reliability and pilot rehearsal | Review idle traffic, reconnects, concurrent operators and a long-running display. Rehearse visitor and walk-in flows on separate devices. | A pause, closure or reconnect keeps the correct ticket state. Physical QR scanning, printed tickets, notifications and waiting-room speech are checked at the venue. |
+
+Current local automation covers idle traffic, closed intake, concurrent calls and transfers, and short simulated outages. The physical-device rehearsal remains pending.

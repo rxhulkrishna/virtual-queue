@@ -66,10 +66,15 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify(result))
   } catch (err) {
     if (res.headersSent) return res.destroy()
-    const status = err.status ?? (err.errcode === 5 || err.errcode === 6 ? 503 : 500)
+    // SQLite extended result codes retain the primary code in the low byte.
+    const sqliteCode = err.errcode & 0xff
+    const storeBusy = sqliteCode === 5 || sqliteCode === 6
+    const status = err.status ?? (storeBusy ? 503 : 500)
+    const retryAfter = status === 429 ? err.retryAfter : status === 503 ? 1 : undefined
     res.statusCode = status
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json')
+    if (Number.isSafeInteger(retryAfter) && retryAfter > 0) res.setHeader('Retry-After', String(retryAfter))
     res.end(JSON.stringify({
       error: err.status ? err.message : 'Queue unavailable. Try again.',
       code: err.publicCode ?? errorCodes[status] ?? 'INTERNAL_ERROR',
