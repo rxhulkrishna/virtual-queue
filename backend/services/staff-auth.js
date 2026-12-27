@@ -24,10 +24,10 @@ export function createStaffAuth(repo, { staff, staffKey }) {
       repo.write(() => repo.startSession(digest(token), username, account.stamp, expiresAt, now))
       return { token, expiresAt, queues: account.queues }
     },
-    identify(header) {
+    identify(header, { allowDemo = true } = {}) {
       if (!header?.startsWith('Bearer ')) return null
       const tokenHash = digest(header.slice(7))
-      if (demoKeyHash && timingSafeEqual(Buffer.from(tokenHash), Buffer.from(demoKeyHash)) && repo.queue('main')) {
+      if (allowDemo && demoKeyHash && timingSafeEqual(Buffer.from(tokenHash), Buffer.from(demoKeyHash)) && repo.queue('main')) {
         return { legacy: true, queues: ['main'] }
       }
       if (!/^Bearer [a-f0-9]{64}$/.test(header)) return null

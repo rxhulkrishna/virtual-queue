@@ -27,7 +27,7 @@ The frontend and backend live in one repository. One Node process serves both on
 
 ### API contract
 
-Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to `main`. Staff counter actions accept a `counter` slug and default to `counter-1`. Transfers require explicit queue and counter slugs. Staff routes other than login require a bearer session token or the local demo key. Ticket keys are 32 random bytes encoded as 64 lowercase hexadecimal characters. Keep ticket keys, arrival codes and passwords in request bodies.
+Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to `main`. Staff counter actions accept a `counter` slug and default to `counter-1`. Transfers require explicit queue and counter slugs. Protected staff routes accept the staff session cookie, an API bearer session token or the local demo key. Ticket keys are 32 random bytes encoded as 64 lowercase hexadecimal characters. Keep ticket keys, arrival codes and passwords in request bodies.
 
 | Route | Purpose |
 | --- | --- |
@@ -126,6 +126,12 @@ The pilot uses the current stack on a single host. The following upgrades are re
 | Data | SQLite on local disk | Choose managed PostgreSQL before running multiple app hosts. Use [row locks](https://www.postgresql.org/docs/current/explicit-locking.html) on a venue queue inside transactions and test simultaneous calls again. |
 | Staff identity | Configured individual accounts and expiring sessions, with a local demo key | Evaluate managed identity such as [Supabase Auth](https://supabase.com/docs/guides/auth) before a broader rollout. Preserve queue-scoped authorization. |
 | Verification | Node test runner and Playwright | Keep both suites and run them in CI on pull requests. Add cross-venue access tests before enabling another venue. |
+
+## Staff sessions
+
+Staff who sign in with a username and password stay signed in when they refresh the dashboard. The session expires eight hours after sign-in. **Sign out** revokes it for all tabs sharing the cookie. If the connection fails during sign-out, the dashboard keeps the session open and lets staff retry. The local demo key with an empty username stays in the current tab’s memory and requires sign-in again after a reload.
+
+For browser sign-in, send `sessionCookie: true` in the JSON body to `/api/staff/login`. The response includes the username, expiry and queue access. The session credential travels in an `HttpOnly`, `SameSite=Strict` cookie scoped to `/api`. Cookie-authenticated staff requests require a matching origin. Use HTTPS for hosted access and preserve the public Host header through the reverse proxy. Local HTTP is supported on loopback. Restore the browser session using `/api/staff/profile` and clear it through `/api/staff/logout`. The dashboard sends the signed-in username in `X-Staff-Username` with subsequent staff requests. If a different operator signs in using the same browser, old dashboard tabs cannot act under the new account. API clients that omit `sessionCookie` can still use the returned bearer token.
 
 ## Ticket alerts and voice announcements
 

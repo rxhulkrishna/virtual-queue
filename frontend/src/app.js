@@ -42,7 +42,7 @@ if (section !== 'private') {
   }
 }
 if (section === 'staff') {
-  // Keep the authenticated desk in its tab without persisting credentials.
+  // Keep the active desk open when staff check public pages.
   for (const link of [brand, $('visitorView'), $('publicDisplay')]) {
     link.target = '_blank'
     link.rel = 'noopener'

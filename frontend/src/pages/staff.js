@@ -67,30 +67,45 @@ export function mountStaff() {
     $('key').focus()
   }
 
+  const signInButton = $('login').querySelector('button')
+
+  async function openDashboard(session, demoKey) {
+    const staffKey = demoKey || { username: session.username }
+    const queue = preferredQueue(session.queues)
+    if (!queue) throw Error('This account has no queue access.')
+    const dashboard = await api.dashboard(staffKey, queue)
+    $('key').value = ''
+    $('login').hidden = true
+    for (const id of ['desk', 'staffOperations', 'staffTools', 'profile', 'queueState']) $(id).hidden = false
+    const name = session.username || 'Local staff'
+    const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+    show('accountName', name)
+    show('accountInitials', initials)
+    show('profileInitials', initials)
+    show('staffTitle', 'Queue overview')
+    show('connection', '')
+    $('staffTitle').focus()
+    mountDashboard(staffKey, dashboard, showSignIn, !demoKey)
+  }
+
   $('login').onsubmit = event => {
     event.preventDefault()
-    run($('login').querySelector('button'), async () => {
+    run(signInButton, async () => {
       const username = $('username').value.trim()
       const password = $('key').value
-      const session = username ? await api.signIn(username, password) : await api.profile(password)
-      const staffKey = session.token || password
-      const queue = preferredQueue(session.queues)
-      if (!queue) throw Error('This account has no queue access.')
-      const dashboard = await api.dashboard(staffKey, queue)
-      $('key').value = ''
-      $('login').hidden = true
-      for (const id of ['desk', 'staffOperations', 'staffTools', 'profile', 'queueState']) $(id).hidden = false
-      const name = username || 'Local staff'
-      const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
-      show('accountName', name)
-      show('accountInitials', initials)
-      show('profileInitials', initials)
-      show('staffTitle', 'Queue overview')
-      show('connection', '')
-      $('staffTitle').focus()
-      mountDashboard(staffKey, dashboard, showSignIn, Boolean(session.token))
+      const demoKey = username ? undefined : password
+      const session = username ? await api.signIn(username, password) : await api.profile(demoKey)
+      await openDashboard(session, demoKey)
     })
   }
+
+  void run(signInButton, async () => {
+    try {
+      await openDashboard(await api.profile())
+    } catch (error) {
+      if (error.status !== 401) throw error
+    }
+  })
 }
 
 function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
@@ -653,8 +668,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
       try {
         await api.signOut(staffKey)
       } catch (error) {
-        if (!sessionError(error)) stopSession('Signed out on this device. The server could not confirm sign-out.')
-        return
+        if (error.status !== 401) throw Error('Could not sign out. Check your connection and try again.')
       }
     }
     stopSession()

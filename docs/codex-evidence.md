@@ -164,3 +164,9 @@ All 29 Node tests and 12 Chromium workflows passed. The new workflow checks non-
 The user selected the Kokoro Heart voice and asked for separate letter, digit and counter recordings. GPT-6 in Codex coordinated the configuration, browser playback and tests. Independent clips cover A–Z, 0–9 and numbered destinations without generating every ticket combination. The queue prefix defaults to A and applies to existing labels when changed. Numeric ticket IDs and ordering are preserved.
 
 All 31 Node tests and 12 browser workflows passed. The prefix fixture checked B001 on the staff dashboard, private ticket and public display and matched the spoken audio to the B001 recording sequence. The playback test also checked all 26 letters, longer numbers, counter variations, automatic calls and replay. The tests verified decoded playback in Chromium. Venue speakers were outside this check.
+
+## 2026-12-27 · Staff sessions across reloads
+
+The user approved keeping staff signed in when they reload. Codex split server and browser work and used GPT-6.2 Sol to finish the regression checks. Browser sign-in uses a server-managed HttpOnly cookie and the existing eight-hour expiry. The local demo key remains tab-scoped.
+
+The full suite passed all 13 Chromium workflows and 34 Node checks, including cookie scope, cross-origin rejection, expiry, and revocation. The Chromium session test verified reload, sign-out across tabs, and retry after a failed sign-out request. The operations regression now checks that the selected queue and operator are restored after a refresh. Verification used temporary databases and generated staff credentials.

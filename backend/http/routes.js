@@ -76,7 +76,7 @@ export function createRouter(queue, staffAuth) {
     if (!staffAuth.allowed(bucket, seconds, maximum)) fail(429, 'Too many attempts. Wait a moment and try again.')
   }
 
-  return (path, body, auth, address = 'local') => {
+  return (path, body, auth, address = 'local', { cookieSession = false, expectedUsername } = {}) => {
     try {
       if (path === '/api/qr') return createQrMatrix(body.value)
       if (path === '/api/staff/login') {
@@ -93,16 +93,23 @@ export function createRouter(queue, staffAuth) {
 
       let principal
       if (path.startsWith('/api/staff/') || (path === '/api/events' && body.view === 'staff')) {
-        principal = staffAuth.identify(auth)
+        principal = staffAuth.identify(auth, { allowDemo: !cookieSession })
         if (!principal) {
-          rateLimit('staff-unauthorized:' + address, 60, 60)
+          if (cookieSession && path === '/api/staff/logout') return { signedOut: true }
+          if (auth || path !== '/api/staff/profile') rateLimit('staff-unauthorized:' + address, 60, 60)
           fail(401, 'Staff sign-in is required or your session has expired.')
+        }
+        if (cookieSession && expectedUsername !== undefined && expectedUsername !== principal.username) {
+          fail(401, 'The signed-in staff account changed. Sign in again.')
         }
         if (path === '/api/staff/logout') {
           staffAuth.logout(principal)
           return { signedOut: true }
         }
-        if (path === '/api/staff/profile') return { queues: queue.queueProfiles(principal.queues) }
+        if (path === '/api/staff/profile') {
+          const queues = queue.queueProfiles(principal.queues)
+          return cookieSession ? { username: principal.username, expiresAt: principal.expiresAt, queues } : { queues }
+        }
       }
 
       const queueId = slug(body.queue, 'queue', 'main')

@@ -2,8 +2,9 @@ import { API_BASE, REQUEST_TIMEOUT_MS } from '../config/client.js'
 
 export function request(body, staffKey, signal) {
   const headers = { 'Content-Type': 'application/json' }
-  if (staffKey) headers.Authorization = 'Bearer ' + staffKey
-  return { method: 'POST', headers, body: JSON.stringify(body), signal }
+  if (typeof staffKey === 'string' && staffKey) headers.Authorization = 'Bearer ' + staffKey
+  else if (staffKey?.username) headers['X-Staff-Username'] = staffKey.username
+  return { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify(body), signal }
 }
 
 const messages = {
@@ -52,7 +53,7 @@ export const api = {
   join: (key, queue, joinCode) => post('join', { key, queue, joinCode: joinCode || undefined }),
   ticket: key => post('ticket', { key }),
   ticketAction: (key, action) => post('ticket/action', { key, action }),
-  signIn: (username, password) => post('staff/login', { username, password }),
+  signIn: (username, password) => post('staff/login', { username, password, sessionCookie: true }),
   signOut: staffKey => post('staff/logout', {}, staffKey),
   profile: staffKey => post('staff/profile', {}, staffKey),
   dashboard: (staffKey, queue, counter, waitingVersion) => post('staff/queue', { queue, counter, waitingVersion }, staffKey),

@@ -5,6 +5,7 @@ import { snapshotVersion } from './services/revisions.js'
 import { loadConfig } from './config/environment.js'
 import { serveAsset } from './http/assets.js'
 import { createRouter, fail } from './http/routes.js'
+import { handleStaffSession } from './http/staff-session.js'
 import { openRepository } from './repositories/tickets.js'
 import { createQueue } from './services/queue.js'
 import { createStaffAuth } from './services/staff-auth.js'
@@ -57,9 +58,9 @@ const server = createServer(async (req, res) => {
       return
     }
     const body = await parseBody(req)
-    const result = route(path, body, req.headers.authorization, req.socket.remoteAddress)
+    const result = handleStaffSession({ path, body, request: req, response: res, route, staffAuth })
     if (path === '/api/events') return events.subscribe(res, result)
-    if (path === '/api/staff/logout') events.logout()
+    if (path === '/api/staff/logout' || (path === '/api/staff/login' && body.sessionCookie === true)) events.logout()
     if (result[snapshotVersion]) res.setHeader('X-Queue-Version', result[snapshotVersion])
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(result))
