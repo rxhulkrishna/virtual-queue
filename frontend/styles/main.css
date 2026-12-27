@@ -1004,10 +1004,14 @@ td.queue-empty:only-child {
 #liveStatus[data-state="live"] { color: var(--green); }
 #liveStatus[data-state="offline"] { color: var(--red); }
 button[aria-busy="true"] { cursor: progress; }
-.missing-page { max-width: 36rem; margin-block: 7vh; }
-.missing-page section { padding: clamp(20px,4vw,36px); }
-.missing-page strong { color: var(--blue); }
-.missing-page nav { margin-top: 8px; }
+.missing-page {
+  max-width: 30rem;
+  padding-block: clamp(3.5rem, 15vh, 9rem) 3rem;
+  text-align: center;
+}
+.missing-page h1 { font-size: clamp(1.9375rem, 5vw, 2.75rem); }
+.missing-page p { margin: 14px auto 24px; max-width: 38ch; font-size: 1rem; line-height: 1.55; }
+.missing-page .btn { display: inline-flex; }
 @media (min-width: 771px) and (max-width: 1120px), (max-width: 510px) {
   #liveStatus { width: 8px; overflow: hidden; gap: 0; }
 }

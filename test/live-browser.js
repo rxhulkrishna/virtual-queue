@@ -26,7 +26,17 @@ try {
   const missing = await page.goto(url + '/missing-page')
   assert.equal(missing.status(), 404)
   await page.getByRole('heading', { name:'Page not found' }).waitFor()
-  await page.getByRole('link', { name:'Visitor view' }).click()
+  const recovery = page.getByRole('main').getByRole('link')
+  assert.equal(await recovery.count(), 1)
+  assert.equal(await recovery.innerText(), 'Back to home')
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    if (process.env.PREVIEW) await page.screenshot({ path: '/tmp/vq-404-' + width + '.png' })
+  }
+  await recovery.focus()
+  await page.keyboard.press('Enter')
+  await page.waitForURL(url + '/')
   const live = page.locator('#liveStatus[data-state="live"]')
   await live.waitFor()
   await page.context().setOffline(true)

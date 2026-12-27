@@ -170,3 +170,11 @@ All 31 Node tests and 12 browser workflows passed. The prefix fixture checked B0
 The user approved keeping staff signed in when they reload. Codex split server and browser work and used GPT-6.2 Sol to finish the regression checks. Browser sign-in uses a server-managed HttpOnly cookie and the existing eight-hour expiry. The local demo key remains tab-scoped.
 
 The full suite passed all 13 Chromium workflows and 34 Node checks, including cookie scope, cross-origin rejection, expiry, and revocation. The Chromium session test verified reload, sign-out across tabs, and retry after a failed sign-out request. The operations regression now checks that the selected queue and operator are restored after a refresh. Verification used temporary databases and generated staff credentials.
+
+## 2026-12-27 · 404 recovery page
+
+The user requested a simpler page without the row of navigation tabs. Codex replaced that row and its surrounding card with a centered error message, a short reminder about saved ticket links and one action back to the home page.
+
+Chromium verified the HTTP 404 response, one recovery link, no horizontal overflow at 320 and 1280 pixels, and keyboard activation back to the home page. The desktop and mobile renders were reviewed with the existing color and focus tokens.
+
+All 34 Node tests and 13 Chromium workflows passed.
