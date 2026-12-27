@@ -188,3 +188,13 @@ Connection failures hide outdated public calls and QR instructions. A visitor ca
 The first regression run caught a change to the existing ability to add a walk-in while the staff list refreshes. That ability was restored. The intake test still covers manual recovery by dropping both the first response and the automatic retry. Desktop and mobile error states were reviewed at 1280 and 320 pixels. Venue hardware and long-running display checks remain for the pilot rehearsal.
 
 All 37 Node tests and 15 Chromium workflows passed on isolated queues. The idle check recorded zero extra API requests.
+
+## 2026-12-27 · Iteration 5B and 5C
+
+The user asked to implement accessibility and reliability work on the existing Iteration 5 branch. Codex retained the existing ticket and dashboard layouts. Confirmation dialogs now focus Cancel first and describe the action. Dialog focus returns to the invoking control or a nearby fallback, and the visitor ticket publishes one announcement per live update.
+
+The Chromium accessibility workflow completes a visit using the keyboard. It checks loading and empty states, cancels a potentially destructive action, and verifies that focus moves back to the private-link control if staff call the ticket while the confirmation is open. It also checks reflow at 1280, 768 and 390 pixels and at 320 pixels with 200% text. The visual review used synthetic tickets. Real screen readers and the venue’s devices are covered by the pending rehearsal.
+
+The pilot workflow uses separate visitor, walk-in, staff and display sessions. It races two staff requests against the same counter, finishes one visit during an outage and restarts the server during the other. It checks that the display and private tickets converge, a paused or ended service suppresses joining, and an ended display stays idle.
+
+All 37 Node tests and 17 Chromium workflows passed. The separate 180-second run had zero API reads or stream reopens during the stable display period. Its active visits also recovered after the simulated outage and server restart.

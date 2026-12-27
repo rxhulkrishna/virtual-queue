@@ -153,6 +153,8 @@ The [prioritized roadmap](docs/roadmap.md) pairs each proposal with UI changes, 
 - Short-lived join and arrival QR codes, optional venue-configured location verification, and staff-assisted fallbacks.
 - A deployed HTTPS app and a tagged GitHub release with reproducible local setup and seed data.
 
+Use the [pilot rehearsal checklist](docs/pilot-rehearsal.md) to verify the visitor, walk-in and counter workflows on the venue’s devices. It also includes the local display soak command.
+
 ## Run the app
 
 Use Node.js 24.15 or later and a current Chromium browser. The server uses Node HTTP and built-in SQLite. The QR packages encode and scan locally. Playwright is used for automated browser checks.

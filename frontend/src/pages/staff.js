@@ -147,7 +147,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
     if (!queueReady || signedOut || !snapshot.waiting.some(ticket => ticket.id === id)) return
     assistedId = id
     renderAssistance()
-    $('assistDialog').showModal()
+    openDialog($('assistDialog'), 'search')
   }, matches => tools.updateShortcut(matches), label)
 
   function renderAssistance() {
@@ -847,12 +847,13 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   }
 
   $('pauseQueue').onclick = () => {
-    $('serviceDialog').close()
-    if (snapshot.paused) void setPause('pauseQueue', { paused: false })
-    else {
+    if (snapshot.paused) {
+      $('serviceDialog').close()
+      void setPause('pauseQueue', { paused: false })
+    } else {
       $('pauseMessage').value = ''
       show('pauseError', '')
-      $('pauseDialog').showModal()
+      openDialog($('pauseDialog'))
     }
   }
   $('pauseForm').onsubmit = event => {

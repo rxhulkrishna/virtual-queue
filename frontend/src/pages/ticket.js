@@ -33,11 +33,13 @@ export function mountTicket() {
   })
 
   function render(data) {
+    const focused = document.activeElement
     lastChecked = new Date()
     ticket = data
     fresh = true
     alerts.update(outcomes[data.status] ? null : data)
-    if (confirming && !data[confirming]) $('confirmDialog').close()
+    const closeConfirmation = confirming && !data[confirming] && $('confirmDialog').open
+    if (closeConfirmation) $('confirmDialog').close()
     if (data.queue && data.queue !== queue) {
       queue = data.queue
       document.querySelector('.brand').href = $('visitorView').href = queueUrl('/', queue)
@@ -69,10 +71,12 @@ export function mountTicket() {
       if (data.status === 'completed') detail += ' Completed at ' + formatTime(data.resolvedAt) + '.'
     }
 
-    show('number', label(data.number ?? data.id, data.ticketPrefix))
+    const number = label(data.number ?? data.id, data.ticketPrefix)
+    show('number', number)
     setTicketState($('ticketPanel'), data.returnElapsed ? 'overdue' : data.status)
     show('status', title)
     show('position', detail)
+    show('ticketUpdate', number + '. ' + title + '. ' + detail)
     show('serving', outcomes[data.status] ? '' : 'Now serving · ' + label(data.current, data.ticketPrefix))
     $('copy').disabled = false
     $('copy').hidden = false
@@ -94,15 +98,19 @@ export function mountTicket() {
     $('ticketArrival').hidden = !arrivalCode
     show('arrivalCode', arrivalCode || '')
     updateQr(arrivalCode, 'Arrival QR for your called ticket')
+    if (closeConfirmation || (focused?.closest('#manageTicket') && focused.closest('[hidden]'))) $('copy').focus()
   }
 
   function onLoadError(error) {
     fresh = false
-    if (confirming) $('confirmDialog').close()
+    const focused = document.activeElement
+    const closeConfirmation = confirming && $('confirmDialog').open
+    if (closeConfirmation) $('confirmDialog').close()
     $('manageTicket').hidden = true
     $('ticketArrival').hidden = true
     $('ticketNotice').hidden = true
     show('serving', '')
+    show('ticketUpdate', '')
     if (error.retryable === false) {
       ticket = null
       alerts.update(null)
@@ -122,6 +130,9 @@ export function mountTicket() {
       const checked = lastChecked ? ' Last checked at ' + lastChecked.toLocaleTimeString() + '.' : ''
       show('connection', error.code === 'offline' ? 'You’re offline.' + checked + ' Live updates will resume when you reconnect.'
         : error.message + checked + ' Retrying…')
+    }
+    if (closeConfirmation || (focused?.closest('#private') && focused.closest('[hidden]'))) {
+      ($('copy').hidden || $('copy').disabled ? $('status') : $('copy')).focus()
     }
     return true
   }

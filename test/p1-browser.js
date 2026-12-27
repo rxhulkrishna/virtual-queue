@@ -66,7 +66,7 @@ try {
 
   await visitor.click('#deferTicket')
   await visitor.click('#confirmAction')
-  await visitor.getByText('1 ahead of you').waitFor()
+  await visitor.getByText('1 ahead of you', { exact: true }).waitFor()
   await first.locator('#call').getByText(/A002/).waitFor()
   await first.click('#call')
   await walkIn.locator('#arrivalQr canvas').waitFor()

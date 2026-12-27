@@ -1,11 +1,21 @@
 import { $, show } from './ui.js'
 
-export function openDialog(dialog) {
+const returnFocus = new WeakMap()
+
+export function openDialog(dialog, fallback = 'main') {
   const previous = document.querySelector('dialog[open]')
   if (previous === dialog) return
+  const origin = returnFocus.get(previous) || { opener: document.activeElement, fallback }
   previous?.close()
   dialog.returnValue = ''
+  returnFocus.set(dialog, origin)
   dialog.showModal()
+  dialog.addEventListener('close', () => {
+    if (dialog.open || document.querySelector('dialog[open]') || document.activeElement !== document.body) return
+    const { opener } = origin
+    if (opener?.getClientRects().length && !opener.matches(':disabled')) opener.focus()
+    if (document.activeElement === document.body) $(origin.fallback)?.focus()
+  }, { once: true })
 }
 
 export async function copyLink(url, onSuccess) {

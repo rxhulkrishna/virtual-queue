@@ -19,7 +19,7 @@ try {
   }
   const ticket = await open('/')
   await ticket.click('#join')
-  await ticket.getByText('You’re next').waitFor()
+  await ticket.getByRole('heading', { name: 'You’re next', exact: true }).waitFor()
   const home = await open('/')
   await home.locator('#count').getByText('1').waitFor()
   const display = await open('/display')
@@ -37,7 +37,7 @@ try {
   assert.equal(loginReads, 1)
   assert.equal(requests.length, 0)
   await staff.click('#call')
-  await ticket.getByText('You’ve been called').waitFor()
+  await ticket.getByRole('heading', { name: 'You’ve been called', exact: true }).waitFor()
   await display.getByText('A001', {exact:true}).waitFor()
   await home.locator('#count').getByText('0').waitFor()
   await staff.locator('#activeNumber').getByText('A001').waitFor()

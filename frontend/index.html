@@ -82,7 +82,7 @@
     <label>Select and copy this link<input id="manualLink" readonly autocomplete="off"></label>
   </dialog>
 
-  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmDescription">
     <div class="row between titlebar">
       <h2 id="confirmTitle">Confirm action</h2>
       <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
@@ -90,7 +90,7 @@
     <form method="dialog" class="stack">
       <p id="confirmDescription"></p>
       <div class="row wrap confirm">
-        <button class="btn" value="cancel">Cancel</button>
+        <button class="btn" value="cancel" autofocus>Cancel</button>
         <button class="btn primary" id="confirmAction" value="confirm">Confirm</button>
       </div>
     </form>
@@ -130,12 +130,13 @@
     </section>
 
     <section id="private" class="center" aria-labelledby="status" hidden>
-      <h1 id="status" aria-live="polite">Checking ticket…</h1>
+      <h1 id="status" tabindex="-1">Checking ticket…</h1>
+      <div id="ticketUpdate" class="sr" role="status" aria-atomic="true"></div>
       <p class="row location" data-icon="pin"><span id="ticketQueueName"></span></p>
       <div data-messages></div>
       <p id="ticketNotice" class="notice" role="status" hidden></p>
       <div id="ticketPanel" class="pass">
-        <div class="passTop" aria-live="polite" aria-atomic="true">
+        <div class="passTop">
           <p id="ticketTitle">Your ticket</p>
           <strong id="number" class="num ticket-number">—</strong>
           <p id="position"></p>
@@ -161,14 +162,14 @@
         <p id="deferHint"></p>
       </section>
       <p id="serving"></p>
-      <p class="help" id="privateLinkNote">Keep this link private. Anyone with it can view your ticket.</p>
+      <p class="help" id="privateLinkNote" hidden>Keep this link private. Anyone with it can view your ticket.</p>
     </section>
 
     <section id="display" aria-labelledby="displayTitle" hidden>
       <div class="heading row between">
         <div>
           <div class="row title">
-            <h1 id="displayTitle">Now serving</h1>
+            <h1 id="displayTitle">Loading queue…</h1>
             <span class="badge" id="displayState">Connecting</span>
           </div>
           <p class="row location" data-icon="pin"><span id="displayLocation"></span></p>
@@ -183,10 +184,10 @@
       <div class="screen">
         <ul class="stack" id="displayCalls" role="list" aria-live="polite" aria-relevant="additions text"></ul>
         <section class="panel" aria-labelledby="displayJoinTitle">
-          <h2 id="displayJoinTitle">Scan to join</h2>
-          <p id="displayJoinHint"></p>
+          <h2 id="displayJoinTitle">Join the queue</h2>
+          <p id="displayJoinHint">Checking whether the queue is open…</p>
           <div class="qr-face" id="displayQr" hidden></div>
-          <p id="displayAssist">Ask staff for a paper ticket if needed.</p>
+          <p id="displayAssist" hidden>Ask staff for a paper ticket if needed.</p>
           <a class="btn primary" id="displayJoinLink" href="/" data-icon="ticket" hidden>Open join page</a>
         </section>
       </div>
