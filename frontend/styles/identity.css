@@ -19,8 +19,20 @@
 #sessionRows { max-height: 40dvh; overflow-y: auto; }
 #sessionRows p { padding-block: 12px; border-bottom: 1px solid var(--line); }
 .passwordField { display: flex; align-items: center; position: relative; min-width: 0; }
-.passwordField input { width: 100%; min-width: 0; padding-right: 60px; }
-.passwordField .textbtn { position: absolute; right: 12px; margin: 0; font-size: .8125rem; min-height: 38px; }
+.passwordField input { width: 100%; min-width: 0; padding-inline-end: 50px; }
+.passwordField input::-ms-reveal { display: none; }
+.passwordToggle {
+  position: absolute;
+  inset-inline-end: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: calc(100% - 4px);
+  border-radius: 7px;
+  color: var(--sub);
+}
+.passwordToggle:hover { background: var(--light); color: var(--blue); }
+.passwordToggle:focus-visible { outline-offset: -3px; }
 @media (max-width: 580px) {
   .identityPair { grid-template-columns: minmax(0,1fr); }
   #personalNavigation { gap: 3px; }

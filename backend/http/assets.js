@@ -31,14 +31,11 @@ for (const file of [
   'assets/heart/digits.wav',
   'assets/heart/counters.wav',
   'assets/heart/phrases.wav',
-  'assets/ticket.svg',
   'assets/waves.svg',
   'assets/fonts/inter-regular.otf',
   'assets/fonts/inter-medium.otf',
   'assets/fonts/inter-semibold.otf',
   'assets/fonts/inter-bold.otf',
-  'assets/fonts/atkinson-hyperlegible-next-latin.woff2',
-  'assets/fonts/ibm-plex-mono-medium-latin.woff2',
   'src/app.js',
   'src/api/api.js',
   'src/api/live.js',
@@ -73,8 +70,7 @@ const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml; charset=utf-8',
   '.wav': 'audio/wav',
-  '.otf': 'font/otf',
-  '.woff2': 'font/woff2'
+  '.otf': 'font/otf'
 }
 
 export async function serveAsset(path, request, response) {

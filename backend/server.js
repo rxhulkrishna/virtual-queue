@@ -63,7 +63,7 @@ const errorCodes = {
   500: 'INTERNAL_ERROR', 503: 'UNAVAILABLE'
 }
 
-const server = createServer(async (req, res) => {
+export const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")

@@ -20,4 +20,10 @@ Run a sustained display check on its own with `PILOT_SOAK_SECONDS=180 node test/
 | Visitor alerts | Enable the available alerts on an intended phone and keep the ticket tab open. Call the ticket with the tab in front and in the background. Check what happens with notification permission denied. | Supported alerts arrive once per event. The ticket page and public display still give the instructions if the device suppresses alerts. |
 | Interrupted service | Disconnect and reconnect the display during an active visit. Pause a counter, then stop intake and finish the remaining tickets. Leave the display running for at least one representative service period. | The display catches up without reopening the view. Existing tickets can finish and join QR instructions match intake state. |
 
+## Additional queue checks
+
+- Call a visitor at each of two counters and compare the public and private destinations. With one counter free, transfer an active ticket and check that its arrival code works at the new counter. Complete the visit and check the shift total.
+- Set waiting capacity to one. Check that new joins stop while the line is full and resume when staff call the waiting ticket. Stop intake, finish existing visits, end service and reopen it. Reopen the original private link to check its receipt.
+- Use a new ticket to verify deferral and leaving. Pause and resume the queue. Confirm that a staff account cannot open another company's queue.
+
 Record the date, browser and equipment, queue settings, observed result and any fallback used for each row. Keep private links and credentials out of the notes. If a device check fails, record the failure and use the verified staff-assisted option during the rehearsal.

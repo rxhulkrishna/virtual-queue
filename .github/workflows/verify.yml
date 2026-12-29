@@ -26,3 +26,23 @@ jobs:
       - run: npm test
       - run: npx playwright install chromium --only-shell --with-deps
       - run: npm run test:browser
+
+  local-demo:
+    name: Local demo on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npx playwright install chromium --only-shell
+      - run: node test/demo-browser.js

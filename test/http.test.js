@@ -39,6 +39,7 @@ test('page routes serve the browser app and keep server files private', async t 
   }
 
   for (const path of [
+    '/assets/ticket.svg', '/assets/fonts/atkinson-hyperlegible-next-latin.woff2', '/assets/fonts/ibm-plex-mono-medium-latin.woff2',
     '/assets/heart/tickets-0.mp3', '/assets/heart/af_heart.bin', '/assets/heart/test.wav',
     '/frontend/assets/heart/letters.wav', '/assets/voice-en.wav', '/src/components/heartClips.js',
     '/assets/voice-test.wav', '/frontend/assets/voice-en.wav', '/frontend/src/components/offlineVoice.js',

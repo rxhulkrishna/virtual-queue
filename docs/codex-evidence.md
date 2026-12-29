@@ -236,3 +236,19 @@ All 46 Node tests passed. The browser check for Product administration activated
 
 - The owner found the combined company and administrator panels crowded. Codex (GPT-6, reasoning effort unavailable) separated the directory from account management using the existing scoped data. A browser test checks selection, status filtering, history navigation, company actions and return to page two with seven synthetic companies.
 - All 54 Node tests passed. The browser suite stopped with SIGTERM after 15 successful workflows. The remaining six passed when run separately. Reviewed local screenshots at 320, 390, 1077 and 1280 pixels wide and confirmed the paginated directory fits at 1366 × 768. No production data was used.
+
+## 2026-12-30 · Judge-ready local demo
+
+- The owner approved an isolated sample installation and a guided local evaluation before release. Codex (GPT-6.2 Sol, reasoning effort unavailable) reused the existing server and account and queue repositories. The launcher generates local demo credentials at startup and tests use synthetic ticket history.
+- From a clean Linux copy, `npm ci`, `npm run demo` and `npm run demo:reset` worked. All 54 backend tests and all 22 browser workflows passed across local runs. The new walkthrough checked all three roles, the visitor call and arrival through completion, the report and CSV, receipt recovery after restart, and resetting without modifying a regular database.
+- Windows and macOS checks are configured in GitHub Actions. Hosted results and an independent judge rehearsal are pending before tagging.
+
+## 2026-12-30 · Password visibility controls
+
+- The owner wanted a compact icon in password fields. Codex (GPT-6.2 Sol, reasoning effort unavailable) reused the shared icon renderer and kept distinct screen-reader labels for showing and hiding passwords. The control retains keyboard focus and passwords mask again on submit or form reset.
+- All 54 Node tests and 22 Chromium workflows passed across local runs. The staff sign-in regression checks both icon states, Space and Enter activation, focus and masking on submit.
+
+## 2026-12-29 · Release documentation and asset cleanup
+
+- The owner requested a README review and removal of obsolete project material. Codex (GPT-6.2 Sol, reasoning effort unavailable) kept the judge walkthrough up front, moved API and operations detail into linked guides and removed unused assets and their allowlist entries.
+- All relative links in the project documentation and all registered browser files resolved. All 54 Node tests and 22 Chromium workflows passed across local runs. The HTTP regression check verifies that the retired asset URLs return 404.

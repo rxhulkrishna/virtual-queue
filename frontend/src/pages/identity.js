@@ -1,4 +1,5 @@
 import { post } from '../api/api.js'
+import { icon } from '../components/icons.js'
 import { confirmAction, openDialog } from '../shared/dialogs.js'
 import { $, show, run } from '../shared/ui.js'
 export { mountTeam } from './people.js'
@@ -8,19 +9,18 @@ function togglePassword(input) {
   wrapper.className = 'passwordField'
   const toggle = document.createElement('button')
   toggle.type = 'button'
-  toggle.className = 'textbtn'
+  toggle.className = 'passwordToggle'
   toggle.setAttribute('aria-controls', input.id)
   function setVisible(reveal) {
     input.type = reveal ? 'text' : 'password'
-    toggle.textContent = reveal ? 'Hide' : 'Show'
-    toggle.setAttribute('aria-label', toggle.textContent + ' password')
+    const label = reveal ? 'Hide password' : 'Show password'
+    toggle.replaceChildren(icon(reveal ? 'eyeOff' : 'eye', 20))
+    toggle.setAttribute('aria-label', label)
+    toggle.title = label
   }
   const mask = () => setVisible(false)
   mask()
-  toggle.onclick = () => {
-    setVisible(input.type === 'password')
-    input.focus()
-  }
+  toggle.onclick = () => setVisible(input.type === 'password')
   input.before(wrapper)
   wrapper.append(input, toggle)
   input.form?.addEventListener('reset', mask)

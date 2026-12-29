@@ -1,6 +1,6 @@
 # Virtual Queue feature roadmap
 
-The local pilot supports scoped queues with multiple counters, self-service and walk-in tickets, and one active visit per counter. The remaining roadmap is based on the [release scope](../README.md#planned-release-scope) and code review. Venue procedures still need a pilot.
+The local pilot supports scoped queues with multiple counters, self-service and walk-in tickets, and one active visit per counter. The remaining roadmap is based on the [current capabilities](../README.md#what-you-can-try) and code review. Venue procedures still need a pilot.
 
 ## P0 · Finish one counter visit
 
