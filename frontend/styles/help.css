@@ -1,0 +1,36 @@
+#forgotStaff { margin: 8px auto; }
+#login[hidden] + #forgotStaff { display: none; }
+.brand:has(#brandName) { min-width: 0; }
+#brandName { text-overflow: ellipsis; overflow: hidden; }
+#homeEstimate:not(:empty), #ticketEstimate:not(:empty) { margin: 6px 0; color: white; font-weight: 600; }
+#displayWaiting { overflow-wrap: anywhere; }
+#manual { max-width: 1080px; margin: auto; }
+#manual .heading { margin-bottom: 20px; }
+#helpLoading { padding: 48px 0; text-align: center; }
+.manualLayout { display: grid; grid-template-columns: 310px minmax(0,1fr); gap: 20px; }
+.manualLayout > .panel { max-height: calc(100dvh - 210px); overflow: auto; }
+.manualLayout nav { padding: 16px; }
+#manualIndex h3 { color: var(--sub); font-size: .8rem; margin: 22px 10px 6px; }
+#manualIndex a { display: block; padding: 9px 10px; font-size: .9rem; border-radius: 8px; color: var(--ink); text-decoration: none; }
+#manualIndex a:hover, #manualIndex a[aria-current] { background: var(--light); color: var(--blue); }
+#manualIndex p { margin: 18px 8px; }
+.manualLayout article { padding: clamp(22px,3vw,44px); line-height: 1.65; }
+#articleCategory { color: var(--blue); font-weight: 600; font-size: .875rem; }
+#articleTitle { margin: 6px 0 14px; font-size: clamp(1.4rem,2vw,1.85rem); line-height: 1.25; }
+#articleContent p, #helpRelated span { color: var(--sub); }
+#articleContent ol { padding-left: 22px; margin: 24px 0; }
+#articleContent li { padding-left: 6px; margin-bottom: 16px; }
+#articleContent li::marker { font-weight: 600; color: var(--blue); }
+#helpRelated { border-top: 1px solid var(--line); padding: 18px 0; font-size: .9rem; }
+#helpRelated a, #helpLoading a { color: var(--blue); }
+@media (max-width: 780px), (max-height: 560px) {
+  .manualLayout { grid-template-columns: 1fr; }
+  .manualLayout > nav.panel { max-height: 230px; }
+  .manualLayout > article.panel { max-height: none; }
+}
+@media print {
+  body:has(#manual:not([hidden])) :is(.bar,.skip-link,.heading,#helpRelated,#printGuide,.manualLayout nav) { display: none!important; }
+  .manualLayout { display: block; }
+  .manualLayout > article.panel { max-height: none; border: none; box-shadow: none; }
+}
+.manualLayout .field { width: 100%; }

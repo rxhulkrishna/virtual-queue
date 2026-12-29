@@ -1,4 +1,6 @@
 const paths = {
+  edit: 'M14 5l5 5M4 20l5-1L21 7l-5-5L4 14z',
+  building: 'M2 21h20M5 21V3h11v18M16 9h4v12M9 7h3M9 11h3M9 15h3M10 21v-3',
   speaker: 'M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14',
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   person: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4.5 21v-1a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v1',

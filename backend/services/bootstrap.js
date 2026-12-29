@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, constants, fstatSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { fail } from '../http/errors.js'
-import { setPassword } from './staff-auth.js'
+import { saveDetails, setPassword } from './staff-auth.js'
 
 const digest = token => createHash('sha256').update(token).digest('hex')
 
@@ -40,7 +40,7 @@ export function createBootstrap(repo, databaseFile) {
         if (!reuse) repo.saveBootstrap(digest(token), now + 86400)
       })
     },
-    activate({ token, username, password }) {
+    activate({ token, username, password, email }) {
       return repo.write(() => {
         const { bootstrapHash, expiresAt } = repo.platformState()
         if (repo.hasProductAdmin() || expiresAt <= repo.now() || digest(token) !== bootstrapHash) {
@@ -49,7 +49,9 @@ export function createBootstrap(repo, databaseFile) {
         if (repo.account(username)) fail(409, 'This username is already in use.')
         if (!repo.installed()) repo.markInstalled('operator')
         repo.addAccount(username, 'product', null)
+        if (email) saveDetails(repo, repo.account(username), { email })
         setPassword(repo, username, password)
+        repo.audit(username, 'Created product administrator', username)
         repo.saveBootstrap(null, null)
         if (readLocalLink(file) === token) unlinkSync(file)
         return { username, role: 'product' }

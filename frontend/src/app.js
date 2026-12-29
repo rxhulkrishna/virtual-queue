@@ -1,3 +1,5 @@
+import { mountIdentity } from './pages/identity.js'
+import { mountHelp } from './pages/help.js'
 import { mountProduct } from './pages/product.js'
 import { mountDialogs } from './shared/dialogs.js'
 import { icon } from './components/icons.js'
@@ -13,6 +15,7 @@ import { $ } from './shared/ui.js'
 const pages = {
   '/': ['home', mountHome],
   '/ticket': ['private', mountTicket],
+  '/help': ['manual', mountHelp],
   '/staff': ['staff', mountStaff],
   '/admin': ['product', mountProduct],
   '/setup': ['setup', mountSetup],
@@ -32,14 +35,15 @@ for (const element of document.querySelectorAll('[data-icon]')) {
   element.prepend(icon(element.dataset.icon))
 }
 mountDialogs()
+if (['staff', 'product', 'settings', 'setup'].includes(section)) mountIdentity()
 
 const brand = document.querySelector('.brand')
 const titles = {
-  product: 'Product administration', staff: 'Staff dashboard', settings: 'Company settings', setup: 'Account setup',
+  manual: 'Help center', product: 'Product administration', staff: 'Staff dashboard', settings: 'Company settings', setup: 'Account setup',
   private: 'Your ticket', display: 'Public display', home: 'Join the queue'
 }
 document.title = titles[section] + ' · Virtual Queue'
-if (section === 'staff' || section === 'settings' || section === 'product') {
+if (section === 'manual' || section === 'staff' || section === 'settings' || section === 'product') {
   brand.href = section === 'product' ? '/admin' : queueUrl('/staff')
   for (const link of [$('visitorView'), $('publicDisplay')]) {
     link.target = '_blank'
@@ -53,7 +57,7 @@ if (section === 'staff' || section === 'settings' || section === 'product') {
   if (section === 'display' || section === 'setup') brand.removeAttribute('href')
   else brand.href = queueUrl('/')
 }
-document.querySelector('[data-open="helpDialog"]').hidden = ['setup', 'settings', 'display', 'product'].includes(section)
+document.querySelector('[data-open="helpDialog"]').hidden = ['setup', 'settings', 'display', 'product', 'manual'].includes(section)
 page.hidden = false
 page.querySelector('[data-messages]').append($('messages'))
 mount()

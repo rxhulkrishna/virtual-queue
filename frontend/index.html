@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#2554dc">
   <title>Virtual Queue</title>
   <link rel="stylesheet" href="/styles/main.css">
+  <link rel="stylesheet" href="/styles/identity.css">
+  <link rel="stylesheet" href="/styles/help.css">
   <link rel="stylesheet" href="/styles/settings.css">
   <link rel="stylesheet" href="/styles/product.css">
   <link rel="stylesheet" href="/styles/operations.css">
@@ -19,7 +21,7 @@
     <div class="shell">
       <a href="/" class="brand">
         <svg width="36" height="36" viewBox="0 0 38 38" fill="none" aria-hidden="true"><rect x="2" y="7" width="28" height="21" rx="5" transform="rotate(-13 2 7)" fill="#8aaeff"/><path d="M10 10h22a5 5 0 0 1 5 5v3a4 4 0 0 0 0 8v2a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5v-2a4 4 0 0 0 0-8v-3a5 5 0 0 1 5-5" fill="#2554DC"/><path d="M26.5 13v3m0 4v3m0 4v3" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
-        Virtual Queue
+        <span id="brandName">Virtual Queue</span>
       </a>
       <nav class="nav" id="staffNav" aria-label="Staff" hidden>
         <a href="/staff" id="switch" data-icon="dashboard" hidden>Staff dashboard</a>
@@ -110,7 +112,42 @@
     </div>
   </template>
 
+  <dialog id="pickerDialog" aria-labelledby="pickerTitle">
+    <div class="row between titlebar">
+      <h2 id="pickerTitle"></h2>
+      <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+    </div>
+    <label class="row field" data-icon="search" hidden>
+      <input id="pickerSearch" type="search" aria-label="Search options" placeholder="Search options" autocomplete="off">
+    </label>
+    <div class="options" id="pickerChoices"></div>
+    <p id="pickerEmpty" role="status" hidden>No matching options.</p>
+  </dialog>
   <main id="main" class="shell" tabindex="-1">
+    <section id="manual" hidden>
+      <div data-messages></div>
+      <p id="helpLoading" role="status">Checking access…</p>
+      <div id="helpContents" hidden>
+        <div class="row between wrap heading">
+          <h1>Help center</h1>
+          <a id="helpBack" href="/staff" class="btn">Staff dashboard</a>
+        </div>
+        <div class="manualLayout">
+          <nav aria-label="Guides" class="panel">
+            <label class="row field" data-icon="search"><input id="helpSearch" type="search" aria-label="Search guides" placeholder="Search guides"></label>
+            <div id="manualIndex"></div>
+          </nav>
+          <article class="panel" aria-labelledby="articleTitle">
+            <p id="articleCategory"></p>
+            <h2 id="articleTitle" tabindex="-1"></h2>
+            <div id="articleContent"></div>
+            <div class="row wrap" id="helpRelated"></div>
+            <button id="printGuide" data-icon="print" class="textbtn">Print guide</button>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section id="home" class="center" aria-labelledby="homeTitle" hidden>
       <h1 id="homeTitle">Join the queue</h1>
       <div class="row location" data-icon="pin">
@@ -122,6 +159,7 @@
         <div class="passTop">
           <span class="badge" id="homeState">Connecting</span>
           <dl id="homeStats" class="row info"></dl>
+          <p id="homeEstimate"></p>
           <p id="joinIntro">Checking the queue…</p>
         </div>
         <div class="stub"></div>
@@ -143,6 +181,7 @@
           <p id="ticketTitle">Your ticket</p>
           <strong id="number" class="num ticket-number">—</strong>
           <p id="position"></p>
+          <p id="ticketEstimate"></p>
         </div>
         <div class="stub"></div>
         <div class="passFoot stack">
@@ -207,6 +246,9 @@
           <label>Username
             <input id="productUsername" autocomplete="username" required maxlength="64" autocapitalize="none" spellcheck="false">
           </label>
+          <label id="productEmailField" hidden>Recovery email
+            <input id="productEmail" type="email" required disabled maxlength="254" autocomplete="email">
+          </label>
           <label>Password
             <input id="productPassword" type="password" maxlength="256" required autocomplete="current-password">
           </label>
@@ -215,11 +257,13 @@
           </label>
           <button id="productSubmit" class="btn primary">Sign in</button>
         </form>
+        <button id="forgotProduct" class="textbtn">Forgot password?</button>
         <a id="returnToStaff" class="textbtn" href="/staff" hidden>Return to staff dashboard</a>
       </div>
       <div id="productDesk" hidden>
         <div class="row between wrap heading">
-          <h1>Product administration</h1>
+          <div class="row" id="directoryHeading"><h1 id="companiesHeading" tabindex="-1">Companies</h1><span class="count" id="productCount"></span></div>
+          <button id="backCompanies" class="textbtn" data-icon="left" hidden>All companies</button>
           <div class="row wrap">
             <button class="icon" id="refreshProduct" data-icon="reset" aria-label="Refresh accounts" title="Refresh accounts"></button>
             <button class="btn primary" id="newCompany" data-icon="plus">Add company</button>
@@ -230,17 +274,20 @@
           <h2>Add your first company</h2>
           <p>Choose its name and first administrator. They’ll use a private link to set a password and configure their locations, counters and queues.</p>
         </div>
-        <div id="productLayout" class="settingsLayout">
-          <section class="panel" aria-labelledby="companiesTitle">
-            <div class="row">
-              <h2 id="companiesTitle">Companies</h2>
-              <span class="count" id="productCount"></span>
+        <div id="productLayout">
+          <section id="companyDirectory" class="panel" aria-label="Company directory">
+            <div class="row wrap directoryFilters">
+              <label class="field" id="findCompany" data-icon="search">
+                <input id="companySearch" type="search" placeholder="Company name or ID" aria-label="Find a company">
+              </label>
+              <button id="companyStatus" type="button"></button>
             </div>
-            <label class="field" id="findCompany" data-icon="search">
-              <input id="companySearch" type="search" placeholder="Find a company" aria-label="Find a company">
-            </label>
-            <div id="companyChoices" class="options"></div>
-            <p id="companyNotFound" hidden>No matching companies.</p>
+            <div class="directoryGrid directoryColumns" aria-hidden="true">
+              <span>Company</span><span>Active queues</span><span>Admins</span><span>Status</span>
+            </div>
+            <div id="companyChoices"></div>
+            <p id="companyNotFound" role="status" hidden>No matching companies.</p>
+            <div class="identityPager" id="companyPager"></div>
           </section>
           <section id="companyDetail" aria-labelledby="selectedCompany">
             <div class="row wrap between">
@@ -249,50 +296,80 @@
                 <p class="row location" id="companySummary" data-icon="ticket"><span id="queueSummary"></span></p>
               </div>
               <div class="row wrap" id="accountActions">
-                <button id="newAdmin" class="btn" data-icon="person">Add admin</button>
-                <button id="newStaff" class="btn" data-icon="plus">Add staff</button>
+                <button id="newAdmin" class="btn primary" data-icon="plus">Add admin</button>
+                <button id="companyMenu" class="icon" data-icon="more" data-open="companyActionsDialog" aria-label="Company actions"></button>
+                <button id="newStaff" class="btn primary" hidden data-icon="plus">Add staff</button>
               </div>
             </div>
             <p id="productHint"></p>
             <section class="panel" aria-labelledby="productAccountsTitle">
               <div class="row between wrap">
-                <h3 id="productAccountsTitle">Accounts</h3>
-                <label class="field" data-icon="search">
-                  <input type="search" id="userSearch" placeholder="Find a username" aria-label="Find a username">
-                </label>
+                <h3 id="productAccountsTitle">Company admins</h3>
+                <div class="row wrap identityFilters">
+                  <button id="userStatus" type="button"></button>
+                  <label class="field" data-icon="search">
+                    <input type="search" id="userSearch" placeholder="Find an account" aria-label="Find an account">
+                  </label>
+                </div>
               </div>
               <div id="productAccounts"></div>
+              <div class="identityPager" id="accountPager"></div>
               <p id="accountsEmpty"></p>
             </section>
           </section>
         </div>
       </div>
+      <dialog id="companyActionsDialog" aria-labelledby="companyActionsTitle">
+        <div class="row between titlebar">
+          <h2 id="companyActionsTitle"></h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <div class="options">
+          <button id="renameCompany" class="choice" data-icon="edit">Rename company</button>
+          <button id="toggleCompany" class="choice"></button>
+        </div>
+      </dialog>
       <dialog id="manageAccount" aria-labelledby="manageTitle">
         <div class="row between titlebar">
           <h2 id="manageTitle"></h2>
           <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
         </div>
         <form id="accountForm" class="stack">
-          <div class="stack" id="companyFields">
-            <label>Company name<input required maxlength="80" id="newCompanyName"></label>
+          <p id="accountHint"></p>
+          <div class="identityPair" id="companyFields">
+            <label>Company name<input required maxlength="80" id="newCompanyName" pattern=".*\S.*"></label>
             <label>Company ID
               <input required id="newCompanyId" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="64" spellcheck="false" autocapitalize="none">
-              <small>Use lowercase letters, numbers and hyphens. This ID is permanent.</small>
             </label>
           </div>
-          <p id="accountHint"></p>
-          <label><span id="newUsernameLabel">Username</span>
-            <input id="newUsername" maxlength="64" autocomplete="off" required autocapitalize="none" spellcheck="false">
-            <small id="usernameHelp">Start with a lowercase letter or number. You can also use dots, hyphens and underscores.</small>
-          </label>
+          <div id="accountFields" class="identityPair">
+            <label><span id="newUsernameLabel">Username</span>
+              <input id="newUsername" maxlength="64" pattern="[a-z0-9][a-z0-9._\-]{0,63}" autocomplete="off" required autocapitalize="none" spellcheck="false">
+            </label>
+            <label>Full name<input id="newFullName" required pattern=".*\S.*" maxlength="80" autocomplete="off"></label>
+            <label>Email for recovery<input id="newEmail" required type="email" maxlength="254" autocomplete="off"></label>
+            <label id="employeeField">Employee ID<input id="employeeId" required pattern=".*\S.*" maxlength="48" autocomplete="off"></label>
+          </div>
+          <small id="usernameHelp">Start the username with a lowercase letter or number. You can also use dots, hyphens and underscores.</small>
           <fieldset id="chooseQueues">
             <legend>Assigned queues</legend>
             <div id="accountQueues"></div>
           </fieldset>
           <p class="danger" role="alert" id="manageError"></p>
-          <button type="button" id="reloadProduct" class="btn" hidden>Reload accounts</button>
-          <button class="btn primary" id="saveAccount">Create account</button>
+          <div class="row wrap identityFooter">
+            <button type="button" id="reloadProduct" class="btn" hidden>Reload accounts</button>
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button class="btn primary" id="saveAccount">Create account</button>
+          </div>
         </form>
+      </dialog>
+      <dialog id="accountActionsDialog" aria-labelledby="personTitle">
+        <div class="row between titlebar">
+          <h2 id="personTitle"></h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <div id="personInfo" class="stack"></div>
+        <div id="personActions" class="options"></div>
       </dialog>
       <dialog id="inviteDialog" aria-labelledby="inviteTitle">
         <div class="row between titlebar">
@@ -300,11 +377,60 @@
           <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
         </div>
         <div class="stack">
-          <p>Send this link privately to <strong id="inviteUser"></strong>. It works once and expires in 24 hours.</p>
-          <label>Setup link<input readonly id="inviteLink" autocomplete="off" spellcheck="false"></label>
+          <p id="inviteInstructions"></p>
+          <label><span id="inviteLabel">Setup link</span><input readonly id="inviteLink" autocomplete="off" spellcheck="false"></label>
           <button class="btn primary" id="copyInvite" data-icon="share">Copy link</button>
           <p id="copyInviteStatus" role="status"></p>
         </div>
+      </dialog>
+      <dialog id="recoveryDialog" aria-labelledby="recoveryTitle">
+        <div class="row between titlebar">
+          <h2 id="recoveryTitle">Forgot password?</h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <form id="recoveryForm" class="stack">
+          <p id="recoveryHint">If the email matches an active account, we’ll send a reset link only to that account’s registered inbox.</p>
+          <label>Account email<input id="recoveryEmail" aria-describedby="recoveryHint" required type="email" maxlength="254" autocomplete="email"></label>
+          <button class="btn primary" id="sendRecovery">Request reset link</button>
+        </form>
+        <p id="recoveryNotice" role="status"></p>
+      </dialog>
+      <dialog id="profileDialog" aria-labelledby="personalTitle">
+        <div class="row between titlebar">
+          <h2 id="personalTitle">My account</h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <div id="personalBody" class="stack" hidden>
+          <div id="personalNavigation" class="row wrap">
+            <button id="showPersonal" class="btn">Profile</button>
+            <button id="showPassword" class="btn">Password</button>
+            <button id="showSessions" class="btn">Sessions</button>
+          </div>
+          <form class="stack" id="personalForm">
+            <strong id="personalUsername"></strong>
+            <div class="identityPair">
+              <label>Full name<input maxlength="80" id="personalName" required pattern=".*\S.*" autocomplete="name"></label>
+              <label>Recovery email<input type="email" maxlength="254" id="personalEmail" required autocomplete="email"></label>
+            </div>
+            <p id="personalDelivery"></p>
+            <label>Current password<input type="password" id="profilePassword" required maxlength="256" autocomplete="current-password"></label>
+            <button id="savePersonal" class="btn primary">Save changes</button>
+          </form>
+          <form class="stack" id="passwordForm" hidden>
+            <label>Current password<input id="oldPassword" type="password" required maxlength="256" autocomplete="current-password"></label>
+            <div class="identityPair">
+              <label>New password<input id="changedPassword" type="password" required minlength="16" maxlength="256" autocomplete="new-password"></label>
+              <label>Confirm new password<input id="changedConfirm" type="password" required minlength="16" maxlength="256" autocomplete="new-password"></label>
+            </div>
+            <p>Use 16 to 256 characters. Changing your password signs you out on all devices.</p>
+            <button id="savePassword" class="btn primary">Change password</button>
+          </form>
+          <div id="sessionPanel" class="stack" hidden>
+            <div id="sessionRows"></div>
+            <button id="endSessions" class="btn">Sign out everywhere</button>
+          </div>
+        </div>
+        <p id="personalNotice" role="status"></p>
       </dialog>
     </section>
 
@@ -327,48 +453,47 @@
       </div>
     </section>
 
-    <section id="settings" aria-labelledby="settingsTitle" hidden>
-      <div class="row wrap between heading">
-        <div>
-          <h1 id="settingsTitle">Company settings</h1>
-          <div class="row wrap" id="companyHeading" hidden>
-            <span id="companyName"></span>
-            <button id="editCompany" class="textbtn">Rename company</button>
-          </div>
-        </div>
-        <button class="btn" id="reloadSettings" data-icon="reset" hidden>Reload settings</button>
-      </div>
+    <section id="settings" aria-label="Company administration" hidden>
       <div data-messages></div>
       <p id="settingsNotice" role="status">Loading settings…</p>
-      <div class="settingsLayout" id="settingsLayout" hidden>
-        <section class="panel" aria-labelledby="locationsTitle">
-          <div class="row between">
-            <h2 id="locationsTitle">Locations</h2>
+      <button class="btn" id="reloadSettings" data-icon="reset" hidden>Reload settings</button>
+      <div id="settingsLayout" hidden>
+        <section data-pane="setup" hidden>
+          <div class="row between wrap heading">
+            <h1>Set up your company</h1>
+            <button class="textbtn" id="finishLater">Finish later</button>
           </div>
-          <div id="locationChoices" class="options"></div>
-          <button id="addLocation" class="btn" data-icon="plus">Add location</button>
+          <div class="panel setupSteps">
+            <div id="guideProgress"></div>
+            <div class="guideBody">
+              <p id="guideStep"></p>
+              <h2 id="guideTitle"></h2>
+              <p id="guideHint"></p>
+              <div class="row wrap">
+                <button class="btn primary" id="guideNext"></button>
+                <button class="textbtn" id="guideSkip">Skip for now</button>
+              </div>
+            </div>
+          </div>
         </section>
-        <div id="locationDetail" class="stack">
-          <div class="row wrap between">
-            <h2 id="locationName" tabindex="-1"></h2>
-            <button class="textbtn" id="editLocation">Edit location</button>
+        <section data-pane="locations queues counters" hidden>
+          <div class="row between wrap heading">
+            <h1 id="settingsTitle">Locations</h1>
+            <div class="row wrap">
+              <button type="button" id="selectedLocation"></button>
+              <button id="addLocation" class="btn primary" data-icon="plus">Add location</button>
+              <button id="addQueue" class="btn primary" data-icon="plus">Add queue</button>
+              <button id="addCounter" class="btn primary" data-icon="plus">Add counter</button>
+            </div>
           </div>
           <p id="locationHint"></p>
-          <section class="panel" id="queueSection" aria-labelledby="queuesTitle">
-            <div class="row wrap between">
-              <h3 id="queuesTitle">Queues</h3>
-              <button id="addQueue" class="btn primary" data-icon="plus">Add queue</button>
-            </div>
+          <div class="panel configurationList">
+            <div id="locationRows"></div>
             <div id="queueRows"></div>
-          </section>
-          <section class="panel" id="counterSection" aria-labelledby="countersTitle">
-            <div class="row wrap between">
-              <h3 id="countersTitle">Counters</h3>
-              <button id="addCounter" class="btn" data-icon="plus">Add counter</button>
-            </div>
             <div id="counterRows"></div>
-          </section>
-        </div>
+          </div>
+        </section>
+        <section data-pane="staff" id="staffManagement" hidden></section>
       </div>
       <dialog id="settingDialog" aria-labelledby="settingTitle">
         <div class="row between titlebar">
@@ -376,30 +501,31 @@
           <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
         </div>
         <form id="settingForm" class="stack">
-          <label><span id="settingLabelText"></span>
-            <input id="settingLabel" required maxlength="80" autofocus>
-          </label>
-          <label id="settingIdField">ID
-            <input id="settingId" required maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" spellcheck="false" autocapitalize="none" aria-describedby="idHint">
-            <small id="idHint"></small>
-          </label>
+          <div class="settingNames">
+            <label><span id="settingLabelText"></span>
+              <input id="settingLabel" required pattern=".*\S.*" maxlength="80" autofocus>
+            </label>
+            <label id="settingIdField">ID
+              <input id="settingId" required maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" spellcheck="false" autocapitalize="none" aria-describedby="idHint">
+              <small id="idHint"></small>
+            </label>
+          </div>
           <fieldset id="queueFields" class="stack">
             <legend class="sr">Queue options</legend>
             <div class="settingPair">
-              <label>Ticket prefix<input id="settingPrefix" maxlength="1" required pattern="[a-zA-Z]" aria-describedby="prefixHint">
-                <small id="prefixHint">One letter, A to Z.</small>
-              </label>
+              <label>Ticket prefix<input id="settingPrefix" maxlength="1" required pattern="[a-zA-Z]" placeholder="A–Z"></label>
               <label>Waiting capacity<input id="settingCapacity" maxlength="16" inputmode="numeric" pattern="[0-9]+" placeholder="Unlimited"></label>
+              <label>Return time (seconds)
+                <input id="settingSeconds" maxlength="5" inputmode="numeric" pattern="[0-9]+" placeholder="System default">
+              </label>
             </div>
-            <label>Return time in seconds
-              <input id="settingSeconds" maxlength="5" inputmode="numeric" pattern="[0-9]+" placeholder="Use system default">
-            </label>
-            <fieldset class="stack">
+            <fieldset>
               <legend>Assigned counters</legend>
-              <small>Choose at least one. A shared counter can serve one ticket at a time.</small>
+              <small>Select at least one. Shared counters handle one visit at a time.</small>
               <div id="settingCounters"></div>
+              <div id="assignmentPages"></div>
             </fieldset>
-            <div>
+            <div class="entryRules">
               <label class="row"><input id="settingCode" type="checkbox">Require a temporary join QR</label>
               <label class="row"><input id="settingPaused" type="checkbox">Allow entry when all counters are paused</label>
             </div>
@@ -446,8 +572,9 @@
         <p id="usernameHint">Leave blank only when using the local demo staff key.</p>
         <label for="key">Password or staff key</label>
         <input id="key" type="password" required autocomplete="current-password">
-        <button class="btn primary">Sign in</button>
+        <button type="submit" class="btn primary">Sign in</button>
       </form>
+      <button type="button" class="textbtn" id="forgotStaff">Forgot password?</button>
       <button id="reloadDesk" class="btn" data-icon="reset" hidden>Reload dashboard</button>
       <p id="staffNotice" class="notice" role="status" hidden></p>
       <p id="receipt" role="status"></p>
@@ -767,6 +894,9 @@
           <span class="avatar" id="accountInitials" aria-hidden="true"></span>
           <div class="grow"><strong id="accountName"></strong><p id="accountLocation"></p></div>
         </div>
+        <button class="choice" id="manageProfile" data-icon="person" hidden>Account settings</button>
+        <button class="choice" id="editCompany" data-icon="pin" aria-haspopup="dialog" hidden>Rename company</button>
+        <a class="choice" href="/help" id="staffHelp" data-icon="help" target="_blank" rel="noopener" hidden>Help center</a>
         <button class="choice" id="out" data-icon="log">Sign out</button>
       </div>
     </dialog>

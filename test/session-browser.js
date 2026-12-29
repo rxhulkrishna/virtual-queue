@@ -19,7 +19,7 @@ try {
   async function login() {
     await page.fill('#username', 'operator')
     await page.fill('#key', password)
-    await page.click('#login button')
+    await page.click('#login button[type=submit]')
     await page.locator('#desk').waitFor()
   }
   await login()
@@ -58,13 +58,13 @@ try {
   await second.locator('#login').waitFor()
   assert.ok(!(await context.cookies(url + '/api/staff/profile')).some(cookie => cookie.name === session.name))
   await page.reload()
-  await page.locator('#login button:enabled').waitFor()
+  await page.locator('#login button[type=submit]:enabled').waitFor()
 
   await login()
   const db = new DatabaseSync(f.database)
   try { db.exec('UPDATE staff_sessions SET expiresAt = unixepoch() - 1') } finally { db.close() }
   await page.reload()
-  await page.locator('#login button:enabled').waitFor()
+  await page.locator('#login button[type=submit]:enabled').waitFor()
   assert.ok(!(await page.locator('#desk').isVisible()))
   console.log('Passed: staff refresh, no script-visible credential, logout retry, sign-out across tabs and expired session')
 } finally {

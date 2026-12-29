@@ -214,3 +214,25 @@ The user wanted to manage companies and accounts through a page. Codex coordinat
 The first product administrator uses a private, expiring link held on the server computer. A two-server test verified that one setup request succeeds and a simultaneous request cannot create a second administrator. The tests also check stale revisions, invitation replacement, role boundaries, cookie origin checks and revocation of signed-in staff sessions. The version 11 upgrade preserved an existing staff assignment and a pending invitation. A separate startup test imported a temporary pilot file and verified that later starts retained database edits.
 
 All 46 Node tests passed. The browser check for Product administration activated the first administrator, created a company, copied an invitation, reissued it, activated a company administrator, searched accounts, changed a staff member's assignments, cancelled and confirmed account deactivation, and signed out. Layout checks covered widths of 1280, 390 and 320 CSS pixels. No real accounts or pilot data were used.
+
+## 2026-12-29 · Company operations and reporting
+
+- The owner requested the required and recommended administration improvements before release, with optional features and deployment deferred. The product administrator provisions companies and their administrators. Company administrators manage staff. Account removal uses reversible archival to preserve audit history.
+- Codex (GPT-6, reasoning effort unavailable) split browser and server implementation to coordinate role boundaries, then exercised integrated workflows with generated credentials and isolated SQLite databases. Populated report tests caught fractional chart buckets, and suspension testing caught an unavailable live snapshot for a completed receipt. Both have regression coverage.
+- On branch `company-workflows-and-reporting`, `npm test` passed 53 tests. All 21 scripts in `npm run test:browser` passed, including onboarding, access, account recovery, alerts, QR printing, ticket restoration, administration and reporting. The expanded reporting browser check also passed with a PNG upload and eight counters. The desktop queue dialog, overview, reports and activity were checked at 1366 × 768. These were synthetic local tests.
+- Email delivery used a simulated transport. No real email, hosted deployment, field measurements of wait accuracy or release verification were performed.
+
+## 2026-12-29 · Standard company appearance
+
+- The owner removed custom logos, colors and welcome messages from scope. Codex (GPT-6, reasoning effort unavailable) separated server and browser work, kept company names and preserved the existing schema. The previous PNG upload check describes the earlier build only.
+- All 53 Node tests passed. The first 16 browser workflows passed before the pilot test timed out waiting for Complete visit after pausing and marking arrival. The pilot and remaining four browser workflows passed on rerun with isolated databases. The checks included company renaming, standard ticket printing, visitor wait estimates and absence of customization controls.
+
+## 2026-12-29 · Dashboard filters and recovery forms
+
+- The owner requested the staff choice dialog pattern across administration, readable custom date labels, distinct chart periods, required account details and a staff password reveal control. Codex (GPT-6, reasoning effort unavailable) reused the existing dialog and coordinated browser and server checks of recovery recipients.
+- Local verification on `company-workflows-and-reporting` passed all 54 Node tests and all 21 browser workflows. Tests used temporary SQLite databases and generated credentials. Checks covered scoped filters, CSV, date labels, popup focus, mobile navigation, required fields, password masking, stored recipient selection, rate limits and single-use resets. The email transport was simulated. No messages were sent externally.
+
+## 2026-12-29 · Companies directory
+
+- The owner found the combined company and administrator panels crowded. Codex (GPT-6, reasoning effort unavailable) separated the directory from account management using the existing scoped data. A browser test checks selection, status filtering, history navigation, company actions and return to page two with seven synthetic companies.
+- All 54 Node tests passed. The browser suite stopped with SIGTERM after 15 successful workflows. The remaining six passed when run separately. Reviewed local screenshots at 320, 390, 1077 and 1280 pixels wide and confirmed the paginated directory fits at 1366 × 768. No production data was used.

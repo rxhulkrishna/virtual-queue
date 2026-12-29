@@ -64,3 +64,7 @@ export function entryRestriction(queue) {
   }
   return null
 }
+
+export function companyLabel(name, fallback = 'Virtual Queue') {
+  return name && name !== 'demo-company' ? name : fallback
+}

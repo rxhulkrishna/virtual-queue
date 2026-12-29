@@ -26,6 +26,7 @@ export function mountSetup() {
       form.hidden = true
       show('setupTitle', 'Password saved')
       show('setupUsername', account.username)
+      if (account.role === 'product') $('setupDone').querySelector('a').href = '/admin'
       $('setupDone').hidden = false
       $('setupDone').querySelector('a').focus()
     })

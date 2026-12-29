@@ -6,9 +6,10 @@ export function settingsQueries(db) {
     countersAtLocation: queue => all(`SELECT c.slug,
       c.closed OR (c.paused AND (c.resumeAt IS NULL OR c.resumeAt>unixepoch())) AS unavailable
       FROM counters c JOIN queues q ON q.companyId=c.companyId AND q.locationId=c.locationId WHERE q.id=?`, queue),
-    receiptQueue: id => get('SELECT * FROM queues WHERE id=?', id),
+    receiptQueue: id => get('SELECT q.*,c.suspended,c.label AS companyName FROM queues q JOIN companies c ON q.companyId=c.id WHERE q.id=?', id),
     companySettings(companyId) {
-      const { id, label, revision } = get('SELECT id,label,revision FROM companies WHERE id=?', companyId)
+      const { revision, ...company } = get('SELECT id,label,revision FROM companies WHERE id=?', companyId)
+      const id = company.id
       const locations = all('SELECT id,label FROM locations WHERE companyId=? ORDER BY rowid', id)
       const counters = all('SELECT slug AS id,label,locationId AS location FROM counters WHERE companyId=? ORDER BY id', id)
       const queues = all(`SELECT id,label,locationId AS location,ticketPrefix,joinCodeRequired,allowJoinWhilePaused,
@@ -24,7 +25,7 @@ export function settingsQueries(db) {
         WHERE q.companyId=? AND c.companyId=q.companyId AND qc.enabled=1 ORDER BY c.id`, id)) {
         byId.get(queueId).counters.push(slug)
       }
-      return { company: { id, label }, revision, locations, counters, queues }
+      return { company, revision, locations, counters, queues }
     },
     renameCompany: (company, label) => run('UPDATE companies SET label=? WHERE id=?', label, company),
     saveLocation(company, { id, label }) {

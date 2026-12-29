@@ -40,7 +40,7 @@ for (const version of [0, 1]) {
       repo.close()
     }
     const check = new DatabaseSync(file)
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 12)
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 14)
     assert.equal(check.prepare('SELECT status FROM tickets WHERE id=1').get().status, 'closed')
     check.close()
   })

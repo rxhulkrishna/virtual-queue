@@ -59,6 +59,9 @@ function preferredQueue(queues) {
 export function mountStaff() {
   function showSignIn(message = '') {
     for (const id of ['desk', 'staffOperations', 'staffTools', 'profile', 'staffNotice', 'queuePicker', 'queueState']) $(id).hidden = true
+    $('staffHelp').hidden = true
+    $('openGuide')?.remove()
+    document.querySelector('[data-open="helpDialog"]').hidden = false
     staffNav(null)
     $('reloadDesk').hidden = true
     $('login').hidden = false
@@ -70,7 +73,7 @@ export function mountStaff() {
   }
 
   $('reloadDesk').onclick = () => location.reload()
-  const signInButton = $('login').querySelector('button')
+  const signInButton = $('login').querySelector('button[type=submit]')
 
   async function openDashboard(session, demoKey) {
     if (session.role === 'product') return location.replace('/admin')
@@ -87,6 +90,20 @@ export function mountStaff() {
     $('login').hidden = true
     for (const id of ['desk', 'staffOperations', 'staffTools', 'profile', 'queueState']) $(id).hidden = false
     staffNav(session)
+    if (session.username) {
+      $('staffHelp').hidden = false
+      const help = document.querySelector('[data-open="helpDialog"]')
+      const guide = document.createElement('a')
+      guide.id = 'openGuide'
+      guide.className = help.className
+      guide.href = '/help'
+      guide.setAttribute('aria-label', 'Help center')
+      guide.target = '_blank'
+      guide.rel = 'noopener'
+      guide.append(help.querySelector('svg').cloneNode(true))
+      help.hidden = true
+      help.after(guide)
+    }
     show('staffTitle', 'Queue overview')
     show('connection', '')
     $('staffTitle').focus()
@@ -100,6 +117,10 @@ export function mountStaff() {
       const password = $('key').value
       const demoKey = username ? undefined : password
       const session = username ? await api.signIn(username, password) : await api.profile(demoKey)
+      if (session.role === 'admin' && !new URLSearchParams(location.search).has('q')) {
+        $('key').value = ''
+        return location.replace('/settings')
+      }
       await openDashboard(session, demoKey)
     })
   }

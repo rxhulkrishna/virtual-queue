@@ -5,6 +5,8 @@ import { migrate } from '../database/migrate.js'
 import { settingsQueries } from './settings.js'
 import { pilotQueries } from './pilot.js'
 import { accountQueries } from './accounts.js'
+import { insightQueries } from './insights.js'
+import { identityQueries } from './identity.js'
 import { platformQueries } from './platform.js'
 
 export function openRepository(file) {
@@ -43,7 +45,7 @@ export function openRepository(file) {
     (SELECT min(returnBy) FROM tickets WHERE queueId=queues.id AND status='called' AND returnBy > ?) AS nextReturn,
     (SELECT min(c.resumeAt) FROM queue_counters qc JOIN counters c ON c.id=qc.counterId
       WHERE qc.queueId=queues.id AND qc.enabled=1 AND c.paused=1 AND c.resumeAt > ?) AS nextResume
-    FROM queues WHERE id=? AND enabled=1`)
+    FROM queues WHERE id=? AND enabled=1 AND companyId IN (SELECT id FROM companies WHERE suspended=0)`)
   const waiting = `SELECT id,number,source,joinedAt,deferredAt FROM tickets
                    WHERE queueId=? AND status='waiting' ORDER BY position,id`
   const nextPosition = queue => get('SELECT coalesce(max(position),0)+1 AS next FROM tickets WHERE queueId=?', queue).next
@@ -52,6 +54,8 @@ export function openRepository(file) {
     ...settingsQueries(db),
     ...accountQueries(db),
     ...platformQueries(db),
+    ...identityQueries(db),
+    ...insightQueries(db),
     read, write,
     changes: () => changes.get(),
     liveState: (queue, now) => live.get(now, now, now, queue),

@@ -1,0 +1,28 @@
+#forgotStaff, #forgotProduct { margin: 6px auto 0; min-height: 44px; }
+#login[hidden] + #forgotStaff { display: none; }
+#manageAccount, #profileDialog { width: min(600px,calc(100% - 30px)); }
+.identityPair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.identityPair input { width: 100%; min-width: 0; }
+.identityFooter { justify-content: flex-end; }
+#personalNavigation { border-bottom: 1px solid var(--line); }
+#personalNavigation button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0 10px;
+  box-shadow: none;
+  color: var(--sub);
+}
+#personalNavigation [aria-pressed=true] { color: var(--blue); border-bottom-color: var(--blue); }
+#personalNotice:not(:empty), #recoveryNotice:not(:empty) { margin-top: 14px; }
+#sessionRows { max-height: 40dvh; overflow-y: auto; }
+#sessionRows p { padding-block: 12px; border-bottom: 1px solid var(--line); }
+.passwordField { display: flex; align-items: center; position: relative; min-width: 0; }
+.passwordField input { width: 100%; min-width: 0; padding-right: 60px; }
+.passwordField .textbtn { position: absolute; right: 12px; margin: 0; font-size: .8125rem; min-height: 38px; }
+@media (max-width: 580px) {
+  .identityPair { grid-template-columns: minmax(0,1fr); }
+  #personalNavigation { gap: 3px; }
+  #personalNavigation button { font-size: .8125rem; padding-inline: 6px; }
+}

@@ -1,3 +1,4 @@
+import { openDialog } from '../shared/dialogs.js'
 import { icon } from './icons.js'
 import { $, show } from '../shared/ui.js'
 import { entryRestriction } from '../shared/queueContext.js'
@@ -80,4 +81,47 @@ export function renderQueuePicker(queues, selected, choose) {
   }
   for (const section of existing.values()) section.remove()
   $('queueNoMatch').hidden = index > 0
+}
+
+export function choicePicker(button, title, symbol, items, initial = button.value) {
+  button.type = 'button'
+  button.classList.add('choicePicker')
+  button.setAttribute('aria-haspopup', 'dialog')
+  button.setAttribute('aria-controls', 'pickerDialog')
+  const caption = document.createElement('span')
+  button.replaceChildren(icon(symbol, 17), caption, icon('down', 16))
+  function select(id) {
+    const current = items.find(item => item.id === id) || items[0]
+    button.disabled = !current
+    button.value = current?.id ?? ''
+    caption.textContent = current?.label || title
+    button.title = caption.textContent
+    button.setAttribute('aria-label', title + ', ' + caption.textContent)
+  }
+  select(initial)
+  button.onclick = () => {
+    const list = $('pickerChoices')
+    const search = $('pickerSearch')
+    show('pickerTitle', title)
+    search.value = ''
+    search.parentElement.hidden = items.length <= 8
+    list.replaceChildren()
+    const choices = items.map(item => ({ icon: symbol, ...item }))
+    function filter() {
+      const query = search.value.trim().toLocaleLowerCase()
+      const matches = choices.filter(item => [item.label, item.description].some(text => text?.toLocaleLowerCase().includes(query)))
+      $('pickerEmpty').hidden = matches.length > 0
+      renderChoices(list, matches, button.value, id => {
+        if (button.value === id) return
+        select(id)
+        button.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    }
+    search.oninput = filter
+    filter()
+    openDialog($('pickerDialog'))
+    const active = list.querySelector('[aria-pressed=true]')
+    active?.scrollIntoView({ block: 'nearest' })
+  }
+  return select
 }

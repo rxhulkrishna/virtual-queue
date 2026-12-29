@@ -19,7 +19,7 @@ export function accountQueries(db) {
       const rows = role === 'admin'
         ? all('SELECT id FROM queues WHERE enabled=1 AND companyId=? ORDER BY rowid', companyId)
         : all(`SELECT q.id FROM staff_queues s JOIN queues q ON q.id=s.queueId
-               WHERE s.username=? AND q.enabled=1 AND (? IS NULL OR q.companyId=?) ORDER BY s.rowid`,
+               WHERE s.username=? AND q.enabled=1 AND q.companyId IN (SELECT id FROM companies WHERE suspended=0) AND (? IS NULL OR q.companyId=?) ORDER BY s.rowid`,
         username, companyId, companyId)
       return rows.map(row => row.id)
     },

@@ -61,7 +61,7 @@ test('bootstrap requires a private, expiring local link and only one account win
   const snapshot = await post(restart, platform, {}, owner.token)
   assert.deepEqual(snapshot.companies, [])
   assert.deepEqual(snapshot.accounts, [])
-  await post(restart, platform, { action: 'disable', username: 'owner', revision: snapshot.revision }, owner.token, 400)
+  await post(restart, platform, { action: 'disable', username: 'owner', revision: snapshot.revision }, owner.token, 403)
 })
 
 test('bootstrap refuses a symlink and preserves the unrelated target', async t => {
@@ -110,13 +110,20 @@ test('product admin changes are isolated from company and staff permissions, rep
     return (await post(url, 'staff/login', { username, password })).token
   }
   const admin = await activate(adminLink.setupToken, 'manager')
-  await post(url, platform, { role: 'product' }, admin, 403)
+  const scoped = await post(url, platform, { role: 'product' }, admin)
+  assert.deepEqual(scoped.companies.map(c => c.id), ['north'])
+  assert.deepEqual(scoped.accounts, [])
+  await post(url, platform, { action: 'admin', username: 'extra', companyId: 'north', revision: scoped.revision }, admin, 403)
   await save({ action: 'admin', companyId: 'north', username: 'backup.admin' })
-  await save({ action: 'staff', username: 'worker', companyId: 'north', queues: ['main'] }, 400)
-  const staffLink = await save({ action: 'staff', username: 'worker', companyId: 'demo-company', queues: ['main'] })
+  await save({ action: 'staff', username: 'worker', companyId: 'north', queues: ['main'] }, 403)
+  await post(url, platform, { action: 'staff', username: 'worker', queues: ['main'], revision: scoped.revision }, admin, 400)
+  const localAdmin = await activate((await save({ action: 'admin', companyId: 'demo-company', username: 'supervisor' })).setupToken, 'supervisor')
+  const team = async body => post(url, platform, { revision: (await post(url, platform, {}, localAdmin)).revision, ...body }, localAdmin)
+  const staffLink = await team({ action: 'staff', username: 'worker', companyId: 'demo-company', queues: ['main'] })
   const staff = await activate(staffLink.setupToken, 'worker')
   await post(url, platform, {}, staff, 403)
-  await save({ action: 'assign', username: 'worker', queues: ['main'] })
+  await save({ action: 'assign', username: 'worker', queues: ['main'] }, 403)
+  await team({ action: 'assign', username: 'worker', queues: ['main'] })
   await post(url, 'staff/profile', {}, staff, 401)
   const result = await save({ action: 'disable', username: 'manager' })
   assert.equal(result.accounts.find(a => a.username === 'manager').status, 'disabled')

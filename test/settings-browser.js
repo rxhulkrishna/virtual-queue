@@ -32,17 +32,21 @@ try {
     assert.ok(await page.locator('#staffNav').isHidden())
     await page.fill('#username', username)
     await page.fill('#key', password)
-    await page.click('#login button')
+    await page.click('#login button[type=submit]')
     return page
   }
 
   const admin = await activate(token, 'manager')
   await admin.locator('#settingsLayout').waitFor()
+  await admin.setViewportSize({ width: 1366, height: 768 })
   async function add(kind, label, id) {
-    await admin.click('#add' + kind)
+    await admin.click('#guideNext')
+    assert.equal(await admin.innerText('#settingTitle'), 'Add ' + kind.toLowerCase())
     await admin.fill('#settingLabel', label)
     await admin.fill('#settingId', id)
     if (kind === 'Queue') {
+      if (process.env.PREVIEW) await admin.screenshot({ path: '/tmp/vq-form.png' })
+      assert.ok(await admin.locator('#settingDialog').evaluate(d => d.scrollHeight <= d.clientHeight))
       await admin.fill('#settingPrefix', 'N')
       await admin.fill('#settingCapacity', '5')
       await admin.fill('#settingSeconds', '210')
@@ -54,6 +58,9 @@ try {
   await add('Location', 'Central Branch', 'central')
   await add('Counter', 'Counter 1', 'window')
   await add('Queue', 'General service', 'north-general')
+  await admin.click('#guideSkip')
+  await admin.getByText('Your queue is ready').waitFor()
+  await admin.click('#sectionNav [data-section=queues]')
   await admin.getByRole('button', { name: 'Edit General service' }).click()
   assert.equal(await admin.inputValue('#settingCapacity'), '5')
   assert.ok(await admin.locator('#settingId').evaluate(field => field.readOnly))
@@ -83,6 +90,8 @@ try {
   })
   assert.equal(join, url + '/?q=north-general')
   await admin.emulateMedia({ media: 'print' })
+  assert.equal(await admin.innerText('#paperLabel'), 'North Clinic')
+  assert.equal(await admin.locator('#paperLogo').count(), 0)
   assert.equal(await admin.innerText('#paperLocation'), 'Central Branch · General service')
   assert.ok(await admin.locator('#settingsLayout').isHidden())
   await admin.emulateMedia({ media: 'screen' })

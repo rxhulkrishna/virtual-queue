@@ -11,6 +11,8 @@ import { openRepository } from './repositories/tickets.js'
 import { createQueue } from './services/queue.js'
 import { createBootstrap } from './services/bootstrap.js'
 import { createPlatform } from './services/platform.js'
+import { createInsights } from './services/insights.js'
+import { createMailer } from './services/mail.js'
 import { createSettings } from './services/settings.js'
 import { createStaffAuth, importPilot } from './services/staff-auth.js'
 
@@ -22,7 +24,8 @@ async function parseBody(req, path) {
   let bytes = 0
   for await (const chunk of req) {
     bytes += chunk.length
-    if (bytes > (path.startsWith('/api/admin/') ? 32768 : 1024)) fail(413, 'Request too large.')
+    if (bytes > (path.startsWith('/api/admin/') ? 32768 :
+      ['/api/staff/account','/api/setup','/api/staff/login'].includes(path) ? 4096 : 1024)) fail(413, 'Request too large.')
     chunks.push(chunk)
   }
 
@@ -47,10 +50,11 @@ repository.write(() => {
     repository.markInstalled('operator')
   }
 })
-const staffAuth = createStaffAuth(repository, { staffKey })
+const mailer = createMailer(config.mail)
+const staffAuth = createStaffAuth(repository, { staffKey, mailer })
 const bootstrap = createBootstrap(repository, databaseFile)
 const route = createRouter(createQueue(repository, returnSeconds), staffAuth, createSettings(repository),
-  createPlatform(repository), bootstrap)
+  createPlatform(repository, mailer), bootstrap, createInsights(repository))
 
 const events = createEvents(repository)
 const errorCodes = {
@@ -72,9 +76,9 @@ const server = createServer(async (req, res) => {
       return
     }
     const body = await parseBody(req, path)
-    const result = handleStaffSession({ path, body, request: req, response: res, route, staffAuth })
+    const result = await handleStaffSession({ path, body, request: req, response: res, route, staffAuth })
     if (path === '/api/events') return events.subscribe(res, result)
-    if (path === '/api/staff/logout' || (path === '/api/admin/platform' && body.action) || (path === '/api/staff/login' && body.sessionCookie === true)) events.logout()
+    if (['/api/staff/logout','/api/setup'].includes(path) || (['/api/admin/platform','/api/staff/account'].includes(path) && body.action) || (path === '/api/staff/login' && body.sessionCookie === true)) events.logout()
     if (result[snapshotVersion]) res.setHeader('X-Queue-Version', result[snapshotVersion])
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(result))

@@ -41,8 +41,9 @@ export function pilotQueries(db) {
         throw Error('Resolve waiting or active tickets before removing their queue or active counter')
       }
     },
-    queue: id => get(`SELECT q.*, l.label AS location FROM queues q
-                      JOIN locations l ON l.companyId=q.companyId AND l.id=q.locationId WHERE q.id=? AND q.enabled=1`, id),
+    queue: id => get(`SELECT q.*, l.label AS location, c.label AS companyName FROM queues q
+                      JOIN locations l ON l.companyId=q.companyId AND l.id=q.locationId
+                      JOIN companies c ON c.id=q.companyId WHERE q.id=? AND q.enabled=1 AND c.suspended=0`, id),
     counters: (queue, now) => all(`SELECT c.id, c.slug, c.label, c.closed, c.reason, c.durationMinutes, c.resumeAt,
                                   c.paused AND (c.resumeAt IS NULL OR c.resumeAt > ?) AS paused,
                                   c.revision + (c.resumeAt IS NOT NULL AND c.resumeAt <= ?) AS revision,

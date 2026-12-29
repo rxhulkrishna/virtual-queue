@@ -154,7 +154,7 @@ try {
   await staff.getByText('That ticket is no longer waiting.').waitFor()
   await staff.click('#profile')
   assert.equal(await staff.innerText('#accountName'), 'Local staff')
-  assert.equal(await staff.locator('#accountDialog .choice').count(), 1)
+  assert.equal(await staff.locator('#accountDialog .choice:visible').count(), 1)
   await staff.click('#out')
   await staff.locator('#login').waitFor()
   assert.equal(await staff.locator('#line [data-ticket]').count(), 0)

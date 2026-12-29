@@ -58,7 +58,7 @@ export function handleStaffSession({ path, body, request, response, route, staff
   if (!staff || authorization !== undefined) return dispatch(authorization)
   const token = staffCookie(headers.cookie)
 
-  if (path === '/api/staff/logout') {
+  if (path === '/api/staff/logout' || (path === '/api/staff/account' && ['logoutAll','password'].includes(body.action))) {
     const secure = secureOrigin(headers)
     const result = dispatch(token && 'Bearer ' + token, true)
     setCookie(response, '', 0, secure)

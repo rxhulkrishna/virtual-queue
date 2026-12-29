@@ -1,3 +1,4 @@
+import { paginate } from './insights.js'
 import { $ } from '../shared/ui.js'
 import { displayUrl, queueUrl } from '../shared/queueContext.js'
 import { icon } from './icons.js'
@@ -38,9 +39,31 @@ function row(item, marker, description, edit) {
   return article
 }
 
-export function renderSettingsList(queues, counters, { edit, toggle, share }) {
-  const labels = new Map(counters.map(counter => [counter.id, counter.label]))
-  $('queueRows').replaceChildren(...queues.map(queue => {
+export function renderSettingsList(page, locations, queues, counters, { edit, toggle, share, open }) {
+  const panel = $('locationRows').parentElement
+  panel.querySelector('.pageControls')?.remove()
+  const current = { locations, queues, counters }[page]
+  const target = $(page.slice(0,-1) + 'Rows')
+  for (const group of panel.children) {
+    group.hidden = group !== target
+    group.replaceChildren()
+  }
+  panel.hidden = !current.length
+  if (!current.length) return
+  const size = () => innerWidth < 900 ? 5 : Math.max(2, Math.floor((innerHeight - 255) / (page === 'queues' ? 110 : 82)))
+  const draw = page === 'locations' ? locationRow : page === 'queues' ? queueRow : counterRow
+  paginate(target, current, size, items => target.replaceChildren(...items.map(draw)))
+  function locationRow(place) {
+    const article = row(place, icon('pin', 22), place.id, () => edit('location', place))
+    const links = element('div', 'row settingsLinks')
+    links.append(action('Counters', () => open(place.id, 'counters')), action('Queues', () => open(place.id, 'queues')))
+    article.classList.add('locationRow')
+    article.append(links)
+    return article
+  }
+
+  function queueRow(queue) {
+    const labels = new Map(counters.map(counter => [counter.id, counter.label]))
     const prefix = element('span', 'prefixSample', queue.ticketPrefix + '001')
     prefix.title = 'Example ticket number'
     const assigned = queue.counters.map(id => labels.get(id)).join(', ')
@@ -61,17 +84,19 @@ export function renderSettingsList(queues, counters, { edit, toggle, share }) {
     links.append(archive)
     article.append(links)
     return article
-  }))
-  $('counterRows').replaceChildren(...counters.map(counter => {
+  }
+  function counterRow(counter) {
     const assigned = queues.filter(queue => queue.enabled && queue.counters.includes(counter.id))
     const description = assigned.length === 0 ? 'Unassigned' :
       (assigned.length > 1 ? 'Shared by ' : 'Assigned to ') + assigned.map(item => item.label).join(', ')
     return row(counter, icon('counter', 22), description, () => edit('counter', counter))
-  }))
+  }
 }
 
 export function renderAssignments(counters, assigned) {
-  $('settingCounters').replaceChildren(...counters.map(counter => {
+  const pages = $('assignmentPages')
+  pages.replaceChildren()
+  const labels = counters.map(counter => {
     const label = element('label', 'row')
     const input = document.createElement('input')
     input.type = 'checkbox'
@@ -79,5 +104,10 @@ export function renderAssignments(counters, assigned) {
     input.checked = assigned.includes(counter.id)
     label.append(input, element('span', '', counter.label))
     return label
-  }))
+  })
+  $('settingCounters').replaceChildren(...labels)
+  paginate($('settingCounters'), labels, () => 6, visible => {
+    for (const label of labels) label.hidden = !visible.includes(label)
+  })
+  pages.append($('settingCounters').nextElementSibling)
 }

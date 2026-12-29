@@ -76,6 +76,20 @@ export function createQueue(repo, returnSeconds = 180) {
     if (ticket.resolvedAt !== null && now >= ticket.resolvedAt + RECEIPT_SECONDS) throw new TicketExpired()
   }
 
+  function estimate(queue, counters, ahead, now) {
+    if (queue.paused || queue.intakeState === 'ended') return null
+    const open = counters.filter(c => !c.paused && !c.closed)
+    if (!open.length) return null
+    const times = repo.recentService(queue.id, now).map(row => row.seconds).sort((a, b) => a - b)
+    if (times.length < 5) return null
+    const busy = open.filter(c => c.busy).length
+    const rounds = Math.floor((ahead + busy) / open.length)
+    if (!rounds) return { low: 0, high: 1 }
+    const low = Math.floor(times[Math.floor(times.length * 0.25)] * (rounds - (busy ? 0.5 : 0)) / 60)
+    const high = Math.ceil(times[Math.floor(times.length * 0.75)] * rounds / 60)
+    return { low, high: Math.max(low + 1, high) }
+  }
+
   function ticketView(ticket, now = repo.now()) {
     requireShareable(ticket, now)
     const { id, number, status, returnBy, resolvedAt, queueId, position, deferredAt } = ticket
@@ -83,13 +97,17 @@ export function createQueue(repo, returnSeconds = 180) {
     const queue = repo.receiptQueue(queueId)
     const counter = repo.namedCounter(ticket.counterId)
     const arrival = status === 'called' ? repo.arrivalByTicket(id) : null
+    const counters = repo.counters(queueId, now)
+    const ahead = waiting ? repo.ahead(queueId, position) : 0
     const view = {
+      companyName: queue.companyName,
+      estimatedWait: waiting ? estimate(queue, counters, ahead, now) : null,
       id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label, ticketPrefix: ticket.issuedPrefix ?? queue.ticketPrefix,
       recalledAt: ticket.recalledAt, serverTime: now,
       paused: Boolean(queue.paused), message: queue.pauseMessage,
-      availability: availability(queue, repo.counters(queueId, now)),
+      availability: availability(queue, counters),
       returnElapsed: status === 'called' && now >= returnBy,
-      ahead: waiting ? repo.ahead(queueId, position) : 0,
+      ahead,
       deferAhead: waiting ? repo.count(queueId) - 1 : 0,
       canDefer: waiting && deferredAt === null,
       canLeave: waiting,
@@ -98,7 +116,7 @@ export function createQueue(repo, returnSeconds = 180) {
       arrivalCode: arrival && arrival.expiresAt > now && arrival.usedAt === null ? arrival.code : null,
       current: repo.calls(queueId)[0]?.id ?? null
     }
-    return queue.enabled ? snapshot(repo, 'ticket', view, now) : view
+    return queue.enabled && !queue.suspended ? snapshot(repo, 'ticket', view, now) : view
   }
 
   function createTicket(key, source, queueId, joinCode) {
@@ -181,11 +199,15 @@ export function createQueue(repo, returnSeconds = 180) {
       const { label, location, paused, pauseMessage, joinCodeRequired } = queue
       const count = repo.count(queueId)
       const now = repo.now()
+      const counters = repo.counters(queueId, now)
+      const intake = intakeStatus(queue, count)
       return snapshot(repo, 'display', {
+        companyName: queue.companyName,
+        estimatedWait: intake.state === 'open' && !intake.full ? estimate(queue, counters, count, now) : null,
         ticketPrefix: queue.ticketPrefix,
         announcements: repo.announcements(queueId, now), serverTime: now,
-        availability: availability(queue, repo.counters(queueId, now)),
-        queue: queueId, label, location, count, paused: Boolean(paused), intake: intakeStatus(queue, count),
+        availability: availability(queue, counters),
+        queue: queueId, label, location, count, paused: Boolean(paused), intake,
         message: pauseMessage, calls: repo.calls(queueId), joinCodeRequired: Boolean(joinCodeRequired),
         ...(joinCode !== undefined && { joinCodeValid: validJoinCode(queue, joinCode, now) })
       }, now)
@@ -209,6 +231,7 @@ export function createQueue(repo, returnSeconds = 180) {
         repo.waiting(queueId).map(({ deferredAt, ...row }) => ({ ...row, canDefer: deferredAt === null }))
       const selected = overview(queue, serverTime, counters)
       return snapshot(repo, 'staff', {
+        companyName: queue.companyName,
         ticketPrefix: selected.ticketPrefix,
         queues: overviewIds.map(id => id === queueId ? selected : overview(getQueue(id), serverTime)),
         availability: selected.availability, returnSeconds: queue.returnSeconds ?? returnSeconds,

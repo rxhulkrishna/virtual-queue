@@ -1,4 +1,4 @@
-import { bootstrapRequest, platformChange } from './platform.js'
+import { bootstrapRequest, platformChange, personalChange, emailAddress, validatePassword } from './platform.js'
 import { fail } from './errors.js'
 import { settingsChange } from './settings.js'
 import { JoinCodeRequired, QueueChanged, TicketExpired, TicketUnavailable } from '../services/queue.js'
@@ -70,7 +70,7 @@ function counterSettings(body, counter) {
     revision: body.revision === undefined ? undefined : revision(body.revision) }
 }
 
-export function createRouter(queue, staffAuth, settings, platform, bootstrap) {
+export function createRouter(queue, staffAuth, settings, platform, bootstrap, insights) {
   function rateLimit(bucket, seconds, maximum) {
     const retryAfter = staffAuth.rateLimitDelay(bucket, seconds, maximum)
     if (retryAfter > 0) fail(429, 'Too many attempts. Wait and try again.', 'RATE_LIMITED', retryAfter)
@@ -83,12 +83,16 @@ export function createRouter(queue, staffAuth, settings, platform, bootstrap) {
         rateLimit('bootstrap:' + address, 60, 10)
         return bootstrap.activate(bootstrapRequest(body))
       }
+      if (path === '/api/forgot') {
+        rateLimit('forgot:' + address, 60, 12)
+        const email = emailAddress(body.email)
+        rateLimit('forgot-address:' + email, 900, 3)
+        return staffAuth.forgot(email)
+      }
       if (path === '/api/setup') {
         rateLimit('setup:' + address, 60, 30)
         if (typeof body.token !== 'string' || !TICKET_KEY.test(body.token)) fail(400, 'Open the full setup link.')
-        if (typeof body.password !== 'string' || body.password.length < 16 || body.password.length > 256) {
-          fail(400, 'Choose a password with 16 to 256 characters.')
-        }
+        validatePassword(body.password)
         const account = staffAuth.setup(body.token, body.password)
         if (!account) fail(410, 'This setup link has expired or was already used. Ask the operator for a new link.')
         return account
@@ -116,8 +120,17 @@ export function createRouter(queue, staffAuth, settings, platform, bootstrap) {
         if (cookieSession && expectedUsername !== undefined && expectedUsername !== principal.username) {
           fail(401, 'The signed-in staff account changed. Sign in again.')
         }
+        if (['/api/admin/insights','/api/staff/help'].includes(path)) {
+          return insights(principal, path, body)
+        }
+        if (path === '/api/staff/account') {
+          if (principal.legacy) fail(403, 'Sign in with a named account.')
+          if (body.action) rateLimit('change-account:' + principal.username, 300, 12)
+          return staffAuth.manage(principal, personalChange(body))
+        }
+        if (path === '/api/admin/audit') return staffAuth.audit(principal)
         if (path === '/api/admin/platform') {
-          if (principal.role !== 'product') fail(403, 'Product administrator access is required.')
+          if (!['product', 'admin'].includes(principal.role)) fail(403, 'Administrator access is required.')
           return platform(principal, platformChange(body))
         }
         if (path === '/api/admin/settings') {

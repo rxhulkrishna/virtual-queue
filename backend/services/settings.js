@@ -52,6 +52,7 @@ export function createSettings(repo) {
         checkVisits(repo, item, previous)
         repo.saveQueue(company, item, previous)
       }
+      repo.audit(session.username, (create ? 'Created ' : 'Updated ') + action, item.id, company)
       repo.advanceSettings(company, revision)
       return repo.companySettings(company)
     })

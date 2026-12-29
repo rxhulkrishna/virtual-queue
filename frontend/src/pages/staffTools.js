@@ -1,6 +1,6 @@
 import { $, show, run } from '../shared/ui.js'
 import { formatTime } from '../shared/tickets.js'
-import { displayUrl, joinUrl, queueTitle, ticketUrl } from '../shared/queueContext.js'
+import { companyLabel, displayUrl, joinUrl, queueTitle, ticketUrl } from '../shared/queueContext.js'
 import { confirmAction, copyLink, openDialog } from '../shared/dialogs.js'
 import { createQrView } from '../components/arrivals.js'
 
@@ -10,7 +10,7 @@ export function mountShareDialog() {
   let activeLink
 
   function share(queue, { title, description, url, qrLabel, number, expiresAt, entry = false, reusable = false }) {
-    show('paperLabel', entry ? 'Virtual Queue' : 'Your ticket')
+    show('paperLabel', companyLabel(queue.companyName, entry ? 'Virtual Queue' : 'Your ticket'))
     show('paperNumber', entry ? 'Join the queue' : number)
     show('paperLocation', queueTitle(queue.label, queue.location))
     show('paperAction', entry ? 'Scan to join' : 'Track your turn')

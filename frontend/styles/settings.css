@@ -1,38 +1,143 @@
 #setup, #settings { overflow-wrap: anywhere; }
 #setup .panel { text-align: left; padding: clamp(20px,4vw,28px); margin-top: 24px; }
 #setup small, #settingDialog small { font-weight: 400; }
-#companyHeading { margin-top: 6px; color: var(--sub); gap: 16px; }
-#companyHeading button { font-size: .8125rem; }
 #settingsNotice { color: var(--green); margin-bottom: 16px; }
-.settingsLayout {
-  display: grid;
-  align-items: start;
-  grid-template-columns: minmax(240px,26%) minmax(0,1fr);
-  gap: 24px;
+#reloadDesk { margin: 0 auto 16px; }
+.withAdmin main { padding-block: 20px; }
+.withAdmin header .shell { min-height: 64px; }
+.adminShell { display: grid; grid-template-columns: 184px minmax(0,1fr); gap: 24px; }
+.adminSide { border-right: 1px solid var(--line); padding-right: 15px; min-width: 0; }
+.orgName { font-weight: 600; font-size: 1rem; margin: 8px 10px 18px; overflow-wrap: anywhere; }
+#sectionNav { display: grid; gap: 2px; }
+.adminSide .row {
+  padding: 10px 11px;
+  gap: 11px;
+  color: #475773;
+  border-radius: 8px;
+  font-weight: 500;
 }
-.settingsLayout .panel { padding: 20px 24px; }
-#locationChoices:not(:empty) { margin: 14px -12px; }
-#addLocation { width: 100%; margin-top: 10px; }
-#locationDetail { grid-template-columns: minmax(0,1fr); }
-#locationDetail h2 { font-size: 1.375rem; }
-#locationDetail h3 { font-size: 1.125rem; }
-#locationDetail h4 { margin: 0; font-size: .9375rem; font-weight: 600; }
-#locationHint { max-width: 58ch; }
-.settingsRow {
-  display: grid;
-  grid-template-columns: 4rem minmax(0,1fr) auto;
-  gap: 6px 14px;
+.adminSide .row:hover { background: white; }
+.adminSide [aria-current=page] { color: var(--blue); background: #e4ecff; font-weight: 600; }
+.adminSide .helpLink { margin-top: 18px; }
+#mobileSection { display: none; }
+.adminBody .heading { margin-bottom: 16px; min-height: 44px; gap: 12px; }
+.adminBody h1:focus { outline: none; }
+button.choicePicker {
+  display: inline-flex;
   align-items: center;
-  border-top: 1px solid var(--line);
-  margin-top: 16px;
-  padding-top: 16px;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(100%, 265px);
+  min-height: 38px;
+  padding: 6px 11px;
+  border: 1px solid #cdd7e8;
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+  text-align: left;
+  font-size: .8125rem;
 }
+.choicePicker > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.choicePicker > svg:first-child { color: var(--blue); }
+.choicePicker > svg:last-child { margin-left: auto; color: var(--sub); }
+.choicePicker:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+#selectedLocation { min-height: 44px; font-size: .875rem; }
+#pickerDialog .field { width: 100%; margin-bottom: 12px; }
+#pickerChoices { max-height: min(56dvh, 440px); overflow: auto; padding: 6px; margin: -6px; }
+#pickerEmpty { padding-block: 12px; }
+.adminBody .heading > .row { min-width: 0; max-width: 100%; }
+#asOf, .pageControls, .volumeLegend, .volumeValues, .measureDetail { font-size: .8125rem; color: var(--sub); }
+.reportFilters { margin-bottom: 12px; }
+.reportFilters .choicePicker { max-width: min(100%, 186px); }
+#customDates { gap: 12px; min-width: 0; }
+#customDates label { gap: 7px; color: var(--sub); font-size: .8125rem; }
+#customDates span { flex: none; white-space: nowrap; }
+#customDates input { width: 9.25rem; height: 38px; padding: 6px 9px; font-size: .8125rem; color: var(--ink); }
+#reportData, .insightCharts { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); }
+.measurements { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); padding-block: 13px; }
+.measure { padding-inline: 20px; }
+.measure + .measure { border-left: 1px solid var(--line); }
+.measure dt { font-size: .8125rem; color: var(--sub); font-weight: 500; }
+.measure dd:first-of-type { font-size: 1.75rem; font-weight: 600; letter-spacing: -.04em; line-height: 1.35; }
+.insightCharts { grid-template-columns: minmax(0,2fr) minmax(246px,1fr); }
+.insightCharts .panel { padding: 15px 20px; }
+#reportData h2 { font-size: 1.0625rem; }
+.volume { display: flex; flex-direction: column; gap: 14px; }
+.volumeLegend { gap: 15px; }
+.volumeLegend span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+  margin-right: 6px;
+}
+.volumeLegend span:last-child::before { background: var(--green); }
+.volumePlot {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  grid-template-rows: 1fr auto;
+  gap: 5px 10px;
+  color: var(--sub);
+  font-size: .75rem;
+  flex: 1;
+  min-height: 102px;
+}
+.volumePlot svg {
+  width: 100%;
+  height: 100%;
+  border-block: 1px solid var(--line);
+  background: linear-gradient(var(--line),var(--line)) center / 100% 1px no-repeat;
+}
+.volumeX,.volumeY,.volumeValues { display: flex; justify-content: space-between; }
+.volumeY { flex-direction: column; margin-block: -8px; }
+.volumeX { grid-column: 2; }
+.volumeValues { align-items: center; gap: 6px; flex-wrap: wrap; }
+.volumeValues .choicePicker { min-height: 34px; padding-block: 4px; }
+.breakdown { display: grid; grid-template-rows: auto repeat(4,1fr); }
+.breakdown h2 { margin-bottom: 8px; }
+.breakdown .row { min-height: 36px; }
+.breakdown .row + .row { border-top: 1px solid var(--line); }
+.reportEmpty { margin: auto; padding: 24px 18px; text-align: center; }
+.tableTop { padding: 8px 18px; min-height: 52px; gap: 8px; flex-wrap: wrap; }
+.tableTop .textbtn { margin-left: 10px; font-size: .8125rem; }
+.pageControls { justify-content: end; gap: 6px; }
+.pageControls span { margin-right: 6px; }
+.pageControls .icon { min-height: 32px; width: 32px; }
+.reportGrid { table-layout: fixed; font-size: .8125rem; }
+.reportGrid :is(td,th) { height: 39px; width: auto; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; }
+.reportGrid :is(td,th):first-child { width: 21%; padding-left: 18px; }
+.reportGrid :is(td,th):last-child { padding-right: 18px; }
+.reportGrid td:first-child { font-weight: 500; }
+.reportGrid th { height: 34px; }
+.auditRows td { height: 45px; }
+.auditRows td:nth-child(3)::first-letter { text-transform: uppercase; }
+.setupSteps { display: grid; grid-template-columns: minmax(180px,28%) minmax(0,1fr); }
+#guideProgress { display: grid; gap: 12px; padding: 36px 24px; border-right: 1px solid var(--line); }
+.guideItem { min-height: 44px; color: var(--sub); font-weight: 500; gap: 12px; }
+.guideItem span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--bg); }
+.guideItem.done span { color: var(--green); background: #e3f6ee; }
+.guideItem[aria-current] { color: var(--blue); }
+.guideItem[aria-current] span { color: white; background: var(--blue); }
+.guideBody { align-self: center; padding: clamp(24px,4vw,64px); }
+#guideStep { color: var(--blue); font-weight: 600; margin-bottom: 10px; }
+#guideTitle { font-size: 1.5rem; }
+#guideHint { margin: 10px 0 26px; max-width: 50ch; }
+.guideBody .row { gap: 20px; }
+.configurationList > .pageControls { padding: 10px 20px; border-top: 1px solid var(--line); }
+.settingsRow { display: grid; grid-template-columns: 4rem minmax(0,1fr) auto; gap: 2px 14px; align-items: center; padding: 12px 20px; }
+.settingsRow + .settingsRow { border-top: 1px solid var(--line); }
 .settingsRow > svg { justify-self: center; color: var(--sub); }
+.settingsRow h4 { margin: 0; font-size: .9375rem; font-weight: 600; }
 .settingsRow p { font-size: .8125rem; margin-top: 3px; }
+.settingsRow h4, .settingsRow p, #settingCounters span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settingsLinks { grid-column: 2/-1; gap: 4px 20px; }
 .settingsLinks .textbtn { font-size: .8125rem; min-height: 36px; }
 .settingsLinks .muted { color: var(--sub); font-size: .8125rem; }
 .settingsLinks button.muted { margin-left: auto; }
+.locationRow { grid-template-columns: 4rem minmax(0,1fr) auto auto; }
+.locationRow .settingsLinks { grid-column: 3; grid-row: 1; margin-right: 18px; }
 .prefixSample {
   text-align: center;
   font-weight: 600;
@@ -45,31 +150,74 @@
         radial-gradient(circle at right,transparent 3px,black 3.5px) right / 51% 100% no-repeat;
 }
 #settingDialog { width: min(480px,calc(100% - 30px)); }
+#settingDialog.editQueue { width: min(780px,calc(100% - 30px)); }
 #settingDialog fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
-#settingDialog fieldset fieldset { gap: 6px; }
 #settingDialog legend { font-weight: 500; padding: 0; }
 #settingDialog .stack { grid-template-columns: minmax(0,1fr); }
 #settingDialog input:read-only:not([type=checkbox]) { color: var(--sub); background: var(--bg); }
 #settingDialog input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--blue); }
 #settingDialog label.row { min-height: 38px; cursor: pointer; }
+#settingDialog label { align-content: start; min-width: 0; }
 #settingPrefix { text-transform: uppercase; }
-.settingPair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
-#settingCounters { max-height: 25dvh; overflow: auto; padding: 0 6px; }
-#settingCounters input { margin: 6px 0; }
-#reloadDesk { margin: 0 auto 16px; }
+.settingPair, .settingNames, .entryRules, #settingCounters { display: grid; gap: 12px; }
+.editQueue .settingNames, .entryRules { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.settingPair, #settingCounters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#settingCounters { margin-top: 8px; gap: 8px; }
+#settingCounters label { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+#settingCounters label:has(:checked) { background: var(--light); border-color: #b9ccff; color: var(--blue); }
+#assignmentPages .pageControls { margin-top: 8px; }
+.entryRules { border-top: 1px solid var(--line); padding-top: 12px; }
+#settingDialog .confirm { margin-top: 0; }
+@media (max-height: 740px) and (min-width: 900px) {
+  .withAdmin main { padding-block: 12px; }
+  .withAdmin .heading { margin-bottom: 10px; }
+  .adminSide .row { padding-block: 7px; }
+  #reportData, .insightCharts { gap: 10px; }
+  .insightCharts .panel, .measurements { padding-block: 9px; }
+  .volume { gap: 8px; }
+  .volumePlot { min-height: 76px; }
+  #settingDialog.editQueue { padding-block: 16px; max-height: 96dvh; }
+  #settingDialog .stack { gap: 10px; }
+}
+@media (max-width: 980px) {
+  .adminShell { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .adminSide { display: flex; align-items: center; justify-content: space-between; border: none; padding: 0; }
+  #sectionNav,.orgName { display: none; }
+  #mobileSection { display: inline-flex; width: auto; max-width: 100%; }
+  .adminSide .helpLink { margin: 0; }
+}
 @media (max-width: 770px) {
   header .shell:has(.nav[hidden]),header .shell:not(:has(.nav)) { padding-top: 0; min-height: 62px; }
-  .settingsLayout { grid-template-columns: minmax(0,1fr); gap: 18px; }
-  .settingsLayout .panel { padding: 16px; }
-  #locationChoices { max-height: 25dvh; overflow: auto; padding: 6px; }
-  .settingsLinks { grid-column: 1/-1; gap: 4px 16px; }
+  .insightCharts,.setupSteps { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .insightCharts .panel { padding: 16px; }
+  #guideProgress { display: flex; justify-content: space-between; padding: 12px 16px; border: none; border-bottom: 1px solid var(--line); gap: 0; }
+  .guideItem { font-size: 0; gap: 0; }
+  .guideBody { padding: 8px 16px 24px; }
+  .measurements { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 0; }
+  .measure { padding-inline: 12px; }
+  .measure:nth-child(odd) { border: none; }
+  .volumeX span:nth-child(even) { display: none; }
+  .reportGrid,.reportGrid tbody,.reportGrid tr { display: block; }
+  .reportGrid thead { display: none; }
+  .reportGrid tr { padding: 9px 16px; border-top: 1px solid var(--line); }
+  .reportGrid tr td:is(:first-child,:last-child,td) { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border: none; height: auto; white-space: normal; width: 100%; text-align: right; }
+  .reportGrid td::before { content: attr(data-label); flex-shrink: 0; color: var(--sub); font-weight: 400; }
+  .settingsLinks, .locationRow .settingsLinks { grid-column: 1/-1; grid-row: auto; gap: 4px 16px; }
   .settingsLinks .textbtn { min-height: 44px; }
-  .settingsRow { column-gap: 8px; }
+  .settingsRow { column-gap: 8px; padding-inline: 12px; grid-template-columns: 4rem minmax(0,1fr) auto; }
   #settings .heading { gap: 6px; }
+  .editQueue .settingNames, .entryRules, .settingPair { grid-template-columns: minmax(0,1fr); }
+  #settingCounters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #customDates { flex-basis: 100%; }
+  #customDates label { flex: 1 1 140px; flex-direction: column; align-items: stretch; gap: 4px; }
+  #customDates input { width: 100%; min-width: 0; }
+  .reportFilters .choicePicker { flex: 1 1 145px; max-width: 100%; }
+  .reportFilters .choicePicker, #customDates input, #mobileSection { min-height: 44px; }
 }
 @media (max-width: 380px) {
-  .settingPair { grid-template-columns: minmax(0,1fr); }
   .settingsRow { grid-template-columns: minmax(0,1fr) auto; }
-  .settingsRow > svg { display: none; }
+  .settingsRow > svg, .adminSide .helpLink svg { display: none; }
   .prefixSample { width: 4rem; grid-column: 1/-1; }
+  #mobileSection { width: 55%; }
+  #settingCounters { grid-template-columns: minmax(0,1fr); }
 }

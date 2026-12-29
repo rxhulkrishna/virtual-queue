@@ -92,6 +92,7 @@ export function loadConfig(env = process.env) {
   return {
     returnSeconds,
     host: '127.0.0.1',
+    mail: mailConfig(env),
     port,
     staffKey,
     hasPilotConfig: Boolean(rawPilot || localPilot),
@@ -100,4 +101,14 @@ export function loadConfig(env = process.env) {
     },
     databaseFile
   }
+}
+
+function mailConfig({ QUEUE_MAIL_KEY: key, QUEUE_MAIL_FROM: from, QUEUE_ORIGIN: origin }) {
+  if (!key && !from) return null
+  if (!key || !from || !origin || /[\r\n]/.test(from + key)) {
+    throw Error('Configure QUEUE_MAIL_KEY, QUEUE_MAIL_FROM and QUEUE_ORIGIN together.')
+  }
+  const url = new URL(origin)
+  if (url.origin !== origin || url.protocol !== 'https:') throw Error('Email requires QUEUE_ORIGIN to be a trusted HTTPS origin.')
+  return { key, from, origin }
 }

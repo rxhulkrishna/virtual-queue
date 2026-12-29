@@ -3,7 +3,7 @@ import { icon } from '../components/icons.js'
 import { api } from '../api/api.js'
 import { $, show, liveView } from '../shared/ui.js'
 import { label } from '../shared/tickets.js'
-import { entryRestriction, joinUrl, queueTitle, readJoinCode, selectedQueue } from '../shared/queueContext.js'
+import { companyLabel, entryRestriction, joinUrl, queueTitle, readJoinCode, selectedQueue } from '../shared/queueContext.js'
 import { renderQr } from '../components/qr.js'
 
 export function mountDisplay() {
@@ -34,6 +34,7 @@ export function mountDisplay() {
   let renderedCalls
   let renderedJoin
   liveView({ view: 'display', queue }, () => api.display(queue, code), data => {
+    show('brandName', companyLabel(data.companyName))
     voice.updateDisplay(data)
     const restriction = entryRestriction(data)
     const state = restriction?.label || 'Live'

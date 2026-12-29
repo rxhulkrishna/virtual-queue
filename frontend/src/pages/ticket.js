@@ -1,7 +1,7 @@
 import { api } from '../api/api.js'
 import { $, show, run, liveView, setTicketState } from '../shared/ui.js'
-import { formatTime, label } from '../shared/tickets.js'
-import { queueUrl, selectedQueue, ticketStorage } from '../shared/queueContext.js'
+import { formatTime, label, waitText } from '../shared/tickets.js'
+import { companyLabel, queueUrl, selectedQueue, ticketStorage } from '../shared/queueContext.js'
 import { confirmAction, copyLink } from '../shared/dialogs.js'
 import { visitorAlerts } from '../components/visitorAlerts.js'
 import { createQrView } from '../components/arrivals.js'
@@ -35,6 +35,8 @@ export function mountTicket() {
   function render(data) {
     const focused = document.activeElement
     lastChecked = new Date()
+    show('brandName', companyLabel(data.companyName))
+    show('ticketEstimate', waitText(data.estimatedWait))
     ticket = data
     fresh = true
     alerts.update(outcomes[data.status] ? null : data)
@@ -100,6 +102,7 @@ export function mountTicket() {
   }
 
   function onLoadError(error) {
+    show('ticketEstimate', '')
     fresh = false
     const focused = document.activeElement
     const closeConfirmation = confirming && $('confirmDialog').open

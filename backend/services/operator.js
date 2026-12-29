@@ -21,6 +21,7 @@ export function operate(repo, action, args, pilot) {
       check(!repo.installed(), 'The database is already configured. Use Company settings to make changes.')
       check(!args.length && pilot, 'Set QUEUE_PILOT_CONFIG before importing.')
       importPilot(repo, pilot)
+      repo.audit('Operator', 'Imported pilot configuration', 'Installation')
       return
     }
     if (!repo.installed()) {
@@ -32,7 +33,13 @@ export function operate(repo, action, args, pilot) {
         repo.markInstalled('operator')
       }
     }
-    return changeAccount(repo, action, args)
+    const token = changeAccount(repo, action, args)
+    const username = args[action === 'company' ? 2 : ['staff','admin'].includes(action) ? 1 : 0]
+    const account = repo.account(username)
+    const events = { company: 'Created company and administrator', staff: 'Added staff', admin: 'Added administrator',
+      assign: 'Changed queue access', disable: 'Disabled account', reissue: 'Reissued invitation' }
+    repo.audit('Operator', events[action], username, account.role === 'staff' ? account.companyId : null)
+    return token
   })
 }
 

@@ -1,8 +1,8 @@
 import { api } from '../api/api.js'
 import { $, show, run, liveView } from '../shared/ui.js'
-import { label, token } from '../shared/tickets.js'
+import { label, token, waitText } from '../shared/tickets.js'
 import { mountQueueStats } from '../components/queueStats.js'
-import { entryRestriction, readJoinCode, selectedQueue, ticketStorage, ticketUrl } from '../shared/queueContext.js'
+import { companyLabel, entryRestriction, readJoinCode, selectedQueue, ticketStorage, ticketUrl } from '../shared/queueContext.js'
 
 export function mountHome() {
   const queue = selectedQueue()
@@ -28,6 +28,8 @@ export function mountHome() {
 
   const { code } = readJoinCode()
   liveView({ view: 'display', queue }, () => api.display(queue, code), data => {
+    show('brandName', companyLabel(data.companyName))
+    show('homeEstimate', waitText(data.estimatedWait))
     ready = true
     snapshot = data
     renderStats({ count: data.count, current: data.calls.length })
@@ -44,6 +46,7 @@ export function mountHome() {
     }
     renderAction()
   }, error => {
+    show('homeEstimate', '')
     ready = false
     snapshot = undefined
     const missing = error.status === 404 || error.status === 400

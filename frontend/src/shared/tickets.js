@@ -8,3 +8,9 @@ export const token = () => Array.from(crypto.getRandomValues(new Uint8Array(32))
 export const formatTime = seconds => new Date(seconds * 1000).toLocaleTimeString([], {
   hour: 'numeric', minute: '2-digit', second: '2-digit'
 })
+
+export function waitText(estimate) {
+  if (!estimate) return ''
+  const { low, high } = estimate
+  return high <= 1 ? 'Estimated wait under 1 min' : 'Estimated wait ' + low + '–' + high + ' min'
+}

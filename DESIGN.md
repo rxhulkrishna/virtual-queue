@@ -12,7 +12,7 @@ A visitor, a staff member and the public display share one visual reference, the
 ## Layout and behavior
 
 - Keep visitor, ticket, display and sign-in pages free of staff navigation. Signed-in staff can open the selected queue’s visitor page and display in separate tabs. Show Company settings only to administrators. In settings, group queues and counters under the selected location and show the ticket prefix beside each queue. Never put credentials into navigation or browser storage.
-- Keep Product administration at its own address. List companies beside their accounts, keep invitation links inside a temporary dialog, and confirm access removal before saving.
+- Keep Product administration at its own address. Give the company directory and each company’s administrators separate full-width views. Preserve directory filters on return. Keep invitations in a temporary dialog and confirm suspension before saving.
 - On desktop, put the waiting list on the left and the active counter and shift summary on the right. At 770 px or less, put the active counter first, the list second and the summary last. Allow ticket rows to stack when enlarged text needs the space.
 - Show eight waiting tickets per page. Search and source filters never change who is next. Keep assisted actions in the ticket menu, and cancellation and counter pause in the counter menu. Keep arrival verification, recall and missed turns near the active visit.
 - Group queue pause, waiting capacity, closing intake and ending or reopening service under **Service controls**. Put the individual pause shortcut beside the counter status. Show the waiting count against the configured limit, or just the count for unlimited entry.
@@ -24,3 +24,13 @@ A visitor, a staff member and the public display share one visual reference, the
 - Center visitor entry and private tickets. Make the current instruction visible above the fold and keep the staff-assisted route clear. Separate joining, reopening a ticket and joining again.
 - On the public display pair each called number with its counter. Show the join QR only when entry is available. Keep private ticket links and arrival codes off the board.
 - Preserve keyboard focus through counter actions, keep the skip link from changing the ticket fragment, respect reduced motion, and clearly report failed refreshes. Leave unknown historical times blank with a dash.
+
+## Administration and help
+
+- Use a side navigation column for desktop administration and a section picker on narrow screens. Keep the location and queue filters beside the work they affect. Paginate long lists and preserve scrolling on small screens and at increased text sizes.
+- Keep the primary measurements together above the activity chart. Separate live occupancy from date-filtered outcomes. Include text counts for chart values and retain the filter when exporting.
+- Group queue identity, ticket policy, counter selection and entry rules in a wide dialog. Page counter choices without losing previous selections.
+- Keep the guide index searchable and the article printable on its own. Only display guides authorized for the current session.
+
+- Administration filters use the same choice dialog as the staff dashboard. Show the selected option with a checkmark and include search for long lists. Keep date labels intact when the controls wrap.
+- Label the overview chart with today's scope and the report chart with its selected dates. The interval picker changes the counts beneath the chart only.

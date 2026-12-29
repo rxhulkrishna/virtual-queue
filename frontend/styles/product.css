@@ -5,52 +5,107 @@
 #productEmpty p { max-width: 52ch; }
 #refreshProduct { min-height: 44px; width: 44px; }
 #productNotice { color: var(--green); margin-bottom: 14px; }
-#findCompany { width: 100%; margin-top: 18px; }
-#companyChoices { margin: 8px -16px -6px; max-height: 60dvh; padding: 6px; overflow: auto; }
+#productDesk .heading { margin-bottom: 24px; }
+#directoryHeading { gap: 12px; }
+#companyDirectory { overflow: clip; }
+.directoryFilters { padding: 20px 24px; gap: 12px; }
+#findCompany { width: min(100%, 320px); }
+#findCompany input, #companyStatus { min-height: 42px; font-size: .875rem; }
+.directoryGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.6fr) 1fr .8fr 1fr 18px;
+  align-items: center;
+  gap: 16px;
+  padding-inline: 24px;
+  border-top: 1px solid var(--line);
+}
+.directoryColumns { min-height: 44px; font-size: .8125rem; font-weight: 500; color: var(--sub); background: #f8fafe; }
+.companyRow { width: 100%; text-align: left; min-height: 78px; }
+.companyRow:hover { background: #f6f9ff; }
+.companyRow:focus-visible { outline-offset: -4px; }
+.companyRow > .row { gap: 14px; min-width: 0; }
+.companyRow strong, .companyRow small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.companyRow strong { font-size: .97rem; font-weight: 600; }
+.companyRow small { font-size: .8125rem; margin-top: 3px; font-weight: 400; color: var(--sub); }
+.companyRow > svg { color: var(--sub); }
+.companyRow:hover :is(strong, svg) { color: var(--blue); }
+.companyMark { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 11px; background: var(--light); color: var(--blue); }
+#companyPager { margin: 0; padding: 12px; border-top: 1px solid var(--line); }
+#companyNotFound { text-align: center; padding: 40px 16px; }
+#productLayout #selectedCompany { font-size: 1.75rem; letter-spacing: -.035em; }
+#productLayout #companyDetail .panel { padding: 22px 24px; margin-top: 24px; }
+#productLayout #productAccounts { margin-top: 20px; }
+#productLayout .accountRow { padding-top: 18px; }
+#productLayout .accountRow:not(:last-child) { padding-bottom: 18px; }
+#productLayout .identityFilters { gap: 12px; }
+#productLayout .identityFilters .field { width: min(100%, 240px); }
+#companyMenu { width: 44px; height: 44px; }
+#backCompanies { min-height: 44px; }
 #companyDetail { min-width: 0; }
 #selectedCompany { font-size: 1.375rem; }
 #companySummary { margin-top: 4px; }
-#companyDetail .panel { margin-top: 18px; }
-#productHint { margin: 14px 0; }
+#companyDetail .panel { margin-top: 18px; padding: 18px 20px; }
+#productHint { margin: 12px 0; }
 #productAccountsTitle { font-size: 1.125rem; }
-#productAccounts { margin-top: 16px; }
+#productAccounts { margin-top: 12px; }
+#accountsEmpty:not(:empty) { padding: 32px 0; text-align: center; }
+.identityFilters { min-width: 0; max-width: 100%; }
 .accountRow {
   border-top: 1px solid var(--line);
   display: grid;
-  grid-template-columns: minmax(0,1fr) auto;
-  gap: 6px 14px;
+  grid-template-columns: minmax(0,1fr) minmax(0,0.9fr) auto auto;
+  gap: 8px 14px;
   align-items: center;
-  padding-block: 16px;
+  padding-block: 10px;
 }
 .accountRow:last-child { padding-bottom: 0; }
 .accountRow .avatar { flex-shrink: 0; }
 .accountRow h4 { margin: 0; font-size: .9375rem; font-weight: 600; }
-.accountRow p, .accountButtons { font-size: .8125rem; }
+.accountRow p { font-size: .8125rem; }
+.accountRow h4, .accountRow p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .accountRow .badge { justify-self: end; }
 .accountRow .pending, .accountRow .expired { background: #fff3dc; color: #89530c; }
 .accountRow .badge::before { background: currentColor; }
-.accountRow .disabled { background: var(--bg); color: var(--sub); }
-.accountScope { padding-left: 45px; }
-.accountButtons { gap: 2px 16px; justify-content: flex-end; }
-.accountButtons:empty { display: none; }
+.accountRow .disabled, .accountRow .archived { background: var(--bg); color: var(--sub); }
+.identityPager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 18px; font-size: .8125rem; color: var(--sub); }
+.identityPager .icon { width: 32px; min-height: 32px; }
 #product .stack { grid-template-columns: minmax(0,1fr); }
 #accountForm small { font-weight: 400; }
 #accountForm input:read-only:not([type=checkbox]) { color: var(--sub); background: var(--bg); }
 #chooseQueues { margin: 0; padding: 0; border: 0; min-width: 0; }
 #chooseQueues legend { font-weight: 500; padding: 0; }
-#accountQueues { padding: 6px; max-height: 32dvh; overflow: auto; }
+#accountQueues { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 12px; padding: 4px; max-height: 22dvh; overflow: auto; }
 #accountQueues label { min-height: 44px; cursor: pointer; font-weight: 400; }
 #accountQueues input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--blue); }
-@media (max-width: 770px) {
-  #companyChoices { max-height: 28dvh; }
-  #product .field { width: 100%; }
-  #accountActions { width: 100%; }
-  #accountActions button { flex: 1; }
-  .accountButtons { grid-column: 1/-1; justify-content: flex-start; }
-  .accountButtons button { min-height: 44px; }
-  .accountScope { grid-column: 1/-1; padding-left: 0; }
+#personInfo { gap: 4px; border-bottom: 1px solid var(--line); padding: 0 0 16px; }
+#personActions { margin-top: 12px; }
+#personActions .danger { color: var(--red); }
+@media (max-width: 760px) {
+  #productLayout #companyDetail .panel { padding: 18px; }
+  #productLayout .identityFilters { margin-top: 6px; }
+  #productLayout .accountRow { grid-template-columns: minmax(0,1fr) auto auto; }
+  #productLayout .accountScope { display: none; }
+  .directoryGrid { gap: 12px; padding-inline: 16px; grid-template-columns: minmax(0, 2fr) 96px 56px 92px 16px; }
 }
-@media (max-width: 470px) {
-  .accountRow { grid-template-columns: minmax(0,1fr); }
-  .accountRow .badge { justify-self: start; }
+@media (max-width: 620px) {
+  .directoryColumns, .directoryNumber { display: none; }
+  .companyRow { grid-template-columns: minmax(0,1fr) auto 16px; gap: 8px; padding-inline: 14px; }
+  .companyRow > .row { gap: 9px; }
+  .directoryFilters { padding: 16px; }
+  #findCompany, #companyStatus, #productLayout .identityFilters .field { width: 100%; max-width: none; }
+  #accountActions { width: 100%; }
+  #newAdmin { flex: 1; }
+  #productDesk .heading { margin-bottom: 16px; }
+  #productDesk .heading:has(#directoryHeading:not([hidden])) > .row:last-child { width: 100%; }
+  #newCompany { flex: 1; }
+  #accountQueues { grid-template-columns: minmax(0,1fr); }
+  .identityFilters, .identityFilters .field, .identityFilters .choicePicker { width: 100%; max-width: 100%; }
+  .accountRow, #productLayout .accountRow { grid-template-columns: minmax(0,1fr) auto; }
+  .accountRow .badge { grid-column: 1; justify-self: start; margin-left: 45px; }
+  .accountRow .icon { grid-column: 2; grid-row: 1 / 3; }
+  .accountScope { display: none; }
+}
+@media (max-width: 415px) {
+  .companyMark { display: none; }
+  .companyRow { padding-inline: 12px; }
 }

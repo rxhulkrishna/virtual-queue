@@ -14,7 +14,9 @@ const migrations = [
   '009-display-announcements.sql',
   '010-accounts.sql',
   '011-settings.sql',
-  '012-product-admin.sql'
+  '012-product-admin.sql',
+  '013-access.sql',
+  '014-insights.sql'
 ]
 
 export function migrate(db) {

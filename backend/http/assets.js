@@ -2,10 +2,17 @@ import { readFile, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 
 // Only registered paths reach the filesystem. Never resolve a client-supplied path.
-const pages = ['/', '/staff', '/ticket', '/display', '/admin', '/settings', '/setup']
+const pages = ['/', '/staff', '/ticket', '/display', '/admin', '/help', '/settings', '/setup']
 const assets = new Map(pages.map(path => [path, 'index.html']))
 for (const file of [
   'styles/main.css',
+  'styles/identity.css',
+  'styles/help.css',
+  'src/pages/console.js',
+  'src/components/insights.js',
+  'src/pages/people.js',
+  'src/pages/identity.js',
+  'src/pages/help.js',
   'styles/settings.css',
   'styles/product.css',
   'src/pages/product.js',

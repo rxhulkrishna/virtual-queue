@@ -34,7 +34,7 @@ export function connectionError(cause) {
   })
 }
 
-async function post(path, body, staffKey) {
+export async function post(path, body, staffKey) {
   if (!navigator.onLine) throw connectionError()
   let response, data
   try {
@@ -71,6 +71,9 @@ async function retryWrite(path, body, staffKey) {
 }
 
 export const api = {
+  insights: (staffKey, filters = {}) => post('admin/insights', filters, staffKey),
+  audit: staffKey => post('admin/audit', {}, staffKey),
+  help: staffKey => post('staff/help', {}, staffKey),
   qr: value => post('qr', { value }),
   summary: () => post('queue', {}),
   display: (queue, joinCode) => post('display', { queue, joinCode: joinCode || undefined }),
@@ -78,7 +81,7 @@ export const api = {
   ticket: key => post('ticket', { key }),
   ticketAction: (key, action) => post('ticket/action', { key, action }),
   setup: (token, password) => post('setup', { token, password }),
-  bootstrap: (token, username, password) => post('admin/bootstrap', { token, username, password }),
+  bootstrap: (token, username, password, email) => post('admin/bootstrap', { token, username, password, email }),
   platform: (staffKey, change = {}) => post('admin/platform', change, staffKey),
   settings: (staffKey, change = {}) => post('admin/settings', change, staffKey),
   signIn: (username, password) => post('staff/login', { username, password, sessionCookie: true }),

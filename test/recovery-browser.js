@@ -9,7 +9,7 @@ try {
   const staff = await browser.newPage()
   await staff.goto(url + '/staff')
   await staff.fill('#key', app.key)
-  await staff.click('#login button')
+  await staff.click('#login button[type=submit]')
   await staff.locator('#desk').waitFor()
 
   async function loseFirstResponse(path, button, result) {

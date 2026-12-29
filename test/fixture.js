@@ -11,7 +11,7 @@ export async function fixture(env = {}) {
   const children = []
   async function start() {
     const child = spawn(process.execPath, ['backend/server.js'], {
-      env: { ...process.env, QUEUE_DB: database, PORT: '0', STAFF_KEY: key, ...env },
+      env: { ...process.env, QUEUE_MAIL_KEY: '', QUEUE_MAIL_FROM: '', QUEUE_DB: database, PORT: '0', STAFF_KEY: key, ...env },
       stdio: ['ignore','pipe','inherit']
     })
     children.push(child)
