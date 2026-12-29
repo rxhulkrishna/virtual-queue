@@ -1,0 +1,75 @@
+#setup, #settings { overflow-wrap: anywhere; }
+#setup .panel { text-align: left; padding: clamp(20px,4vw,28px); margin-top: 24px; }
+#setup small, #settingDialog small { font-weight: 400; }
+#companyHeading { margin-top: 6px; color: var(--sub); gap: 16px; }
+#companyHeading button { font-size: .8125rem; }
+#settingsNotice { color: var(--green); margin-bottom: 16px; }
+.settingsLayout {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(240px,26%) minmax(0,1fr);
+  gap: 24px;
+}
+.settingsLayout .panel { padding: 20px 24px; }
+#locationChoices:not(:empty) { margin: 14px -12px; }
+#addLocation { width: 100%; margin-top: 10px; }
+#locationDetail { grid-template-columns: minmax(0,1fr); }
+#locationDetail h2 { font-size: 1.375rem; }
+#locationDetail h3 { font-size: 1.125rem; }
+#locationDetail h4 { margin: 0; font-size: .9375rem; font-weight: 600; }
+#locationHint { max-width: 58ch; }
+.settingsRow {
+  display: grid;
+  grid-template-columns: 4rem minmax(0,1fr) auto;
+  gap: 6px 14px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.settingsRow > svg { justify-self: center; color: var(--sub); }
+.settingsRow p { font-size: .8125rem; margin-top: 3px; }
+.settingsLinks { grid-column: 2/-1; gap: 4px 20px; }
+.settingsLinks .textbtn { font-size: .8125rem; min-height: 36px; }
+.settingsLinks .muted { color: var(--sub); font-size: .8125rem; }
+.settingsLinks button.muted { margin-left: auto; }
+.prefixSample {
+  text-align: center;
+  font-weight: 600;
+  font-size: .9375rem;
+  line-height: 2.25rem;
+  border-radius: 7px;
+  background: var(--light);
+  color: var(--blue);
+  mask: radial-gradient(circle at left,transparent 3px,black 3.5px) left / 51% 100% no-repeat,
+        radial-gradient(circle at right,transparent 3px,black 3.5px) right / 51% 100% no-repeat;
+}
+#settingDialog { width: min(480px,calc(100% - 30px)); }
+#settingDialog fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
+#settingDialog fieldset fieldset { gap: 6px; }
+#settingDialog legend { font-weight: 500; padding: 0; }
+#settingDialog .stack { grid-template-columns: minmax(0,1fr); }
+#settingDialog input:read-only:not([type=checkbox]) { color: var(--sub); background: var(--bg); }
+#settingDialog input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex-shrink: 0; accent-color: var(--blue); }
+#settingDialog label.row { min-height: 38px; cursor: pointer; }
+#settingPrefix { text-transform: uppercase; }
+.settingPair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
+#settingCounters { max-height: 25dvh; overflow: auto; padding: 0 6px; }
+#settingCounters input { margin: 6px 0; }
+#reloadDesk { margin: 0 auto 16px; }
+@media (max-width: 770px) {
+  header .shell:has(.nav[hidden]),header .shell:not(:has(.nav)) { padding-top: 0; min-height: 62px; }
+  .settingsLayout { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .settingsLayout .panel { padding: 16px; }
+  #locationChoices { max-height: 25dvh; overflow: auto; padding: 6px; }
+  .settingsLinks { grid-column: 1/-1; gap: 4px 16px; }
+  .settingsLinks .textbtn { min-height: 44px; }
+  .settingsRow { column-gap: 8px; }
+  #settings .heading { gap: 6px; }
+}
+@media (max-width: 380px) {
+  .settingPair { grid-template-columns: minmax(0,1fr); }
+  .settingsRow { grid-template-columns: minmax(0,1fr) auto; }
+  .settingsRow > svg { display: none; }
+  .prefixSample { width: 4rem; grid-column: 1/-1; }
+}

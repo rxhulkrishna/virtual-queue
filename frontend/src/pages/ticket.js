@@ -1,7 +1,7 @@
 import { api } from '../api/api.js'
 import { $, show, run, liveView, setTicketState } from '../shared/ui.js'
 import { formatTime, label } from '../shared/tickets.js'
-import { displayUrl, queueUrl, selectedQueue, ticketStorage } from '../shared/queueContext.js'
+import { queueUrl, selectedQueue, ticketStorage } from '../shared/queueContext.js'
 import { confirmAction, copyLink } from '../shared/dialogs.js'
 import { visitorAlerts } from '../components/visitorAlerts.js'
 import { createQrView } from '../components/arrivals.js'
@@ -42,9 +42,7 @@ export function mountTicket() {
     if (closeConfirmation) $('confirmDialog').close()
     if (data.queue && data.queue !== queue) {
       queue = data.queue
-      document.querySelector('.brand').href = $('visitorView').href = queueUrl('/', queue)
-      $('switch').href = queueUrl('/staff', queue)
-      $('publicDisplay').href = displayUrl(queue)
+      document.querySelector('.brand').href = queueUrl('/', queue)
     }
     const storage = ticketStorage(queue)
     if (!outcomes[data.status] && !localStorage.getItem(storage.saved) && !localStorage.getItem(storage.pending)) {

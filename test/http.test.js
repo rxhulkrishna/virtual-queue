@@ -9,7 +9,7 @@ test('page routes serve the browser app and keep server files private', async t 
   t.after(() => app.close())
   const url = await app.start()
 
-  for (const path of ['/', '/staff', '/ticket', '/display']) {
+  for (const path of ['/', '/staff', '/ticket', '/display', '/setup', '/settings', '/admin']) {
     const response = await fetch(url + path)
     assert.equal(response.status, 200, path)
     assert.match(response.headers.get('content-type'), /^text\/html/)
@@ -42,6 +42,7 @@ test('page routes serve the browser app and keep server files private', async t 
     '/assets/heart/tickets-0.mp3', '/assets/heart/af_heart.bin', '/assets/heart/test.wav',
     '/frontend/assets/heart/letters.wav', '/assets/voice-en.wav', '/src/components/heartClips.js',
     '/assets/voice-test.wav', '/frontend/assets/voice-en.wav', '/frontend/src/components/offlineVoice.js',
+    '/backend/operator.js', '/backend/repositories/accounts.js', '/data/pilot-local.json', '/data/queue.sqlite.admin-setup.txt',
     '/backend/server.js', '/backend/config/environment.js', '/backend/database/migrations/001-tickets.sql',
     '/backend/database/migrations/004-ticket-join-time.sql', '/virtual-queue-preview.html',
     '/node_modules/jsqr/dist/jsQR.js', '/data/queue.sqlite', '/data/.local-staff-key', '/.env', '/package.json', '/test/fixture.js'

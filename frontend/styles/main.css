@@ -910,10 +910,10 @@ td.queue-empty:only-child {
     height: auto;
     overflow: visible;
   }
-  body:has(#shareDialog[open]) :is(.bar,.skip-link,#staff > :not(#shareDialog)),
+  body:has(#shareDialog[open]) :is(.bar,.skip-link,main > :not(#shareDialog)),
   #shareDialog[open] > .titlebar, #shareDialog[open] > .stack > :not(.paper-ticket),
   #shareDialog[open]::backdrop { display: none!important; }
-  body:has(#shareDialog[open]) :is(main,#staff,#shareDialog[open]) {
+  body:has(#shareDialog[open]) :is(main,#shareDialog[open]) {
     width: 100%;
     max-width: none;
     position: static;

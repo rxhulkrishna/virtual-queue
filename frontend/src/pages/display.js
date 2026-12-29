@@ -76,7 +76,6 @@ export function mountDisplay() {
     const joining = !restriction && (!data.joinCodeRequired || validCode)
     const url = joining ? joinUrl(queue, validCode ? code : '') : null
     const joinTarget = url?.href || ''
-    $('visitorView').href = url || joinUrl(queue)
     $('displayAssist').hidden = Boolean(restriction)
     show('displayJoinTitle', ended ? 'Previous tickets' : restriction ? 'New tickets unavailable' : url ? 'Scan to join' : 'Join the queue')
     if (!url) {
@@ -112,7 +111,6 @@ export function mountDisplay() {
     show('displayJoinHint', missing ? 'Ask staff for the current queue link.'
       : 'Check your private ticket or ask staff if your number has been called.')
     $('displayAssist').hidden = true
-    $('visitorView').href = joinUrl(queue)
     $('displayQr').hidden = true
     $('displayJoinLink').hidden = true
     renderedJoin = undefined

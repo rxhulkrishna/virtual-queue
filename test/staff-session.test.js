@@ -60,7 +60,7 @@ test('staff browser login keeps a server-bound cookie and applies scope to staff
   const details = await response.json()
   assert.equal(details.username, 'operator')
   assert.ok(details.expiresAt > Date.now() / 1000)
-  assert.deepEqual(Object.keys(details).sort(), ['expiresAt', 'queues', 'username'])
+  assert.deepEqual(Object.keys(details).sort(), ['companyId', 'expiresAt', 'queues', 'role', 'username'])
   assert.deepEqual(details.queues.map(queue => queue.id), ['main'])
   const browser = { ...origin, Cookie: cookie }
   const profile = await post('staff/profile', {}, browser)

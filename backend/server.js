@@ -4,13 +4,17 @@ import { createEvents } from './http/events.js'
 import { snapshotVersion } from './services/revisions.js'
 import { loadConfig } from './config/environment.js'
 import { serveAsset } from './http/assets.js'
-import { createRouter, fail } from './http/routes.js'
+import { fail } from './http/errors.js'
+import { createRouter } from './http/routes.js'
 import { handleStaffSession } from './http/staff-session.js'
 import { openRepository } from './repositories/tickets.js'
 import { createQueue } from './services/queue.js'
-import { createStaffAuth } from './services/staff-auth.js'
+import { createBootstrap } from './services/bootstrap.js'
+import { createPlatform } from './services/platform.js'
+import { createSettings } from './services/settings.js'
+import { createStaffAuth, importPilot } from './services/staff-auth.js'
 
-async function parseBody(req) {
+async function parseBody(req, path) {
   if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') {
     fail(400, 'Expected JSON POST.')
   }
@@ -18,7 +22,7 @@ async function parseBody(req) {
   let bytes = 0
   for await (const chunk of req) {
     bytes += chunk.length
-    if (bytes > 1024) fail(413, 'Request too large.')
+    if (bytes > (path.startsWith('/api/admin/') ? 32768 : 1024)) fail(413, 'Request too large.')
     chunks.push(chunk)
   }
 
@@ -32,11 +36,21 @@ async function parseBody(req) {
   return body
 }
 
-const { host, port, databaseFile, staffKey, returnSeconds, pilot } = loadConfig()
+const config = loadConfig()
+const { host, port, databaseFile, staffKey, returnSeconds } = config
 const repository = openRepository(databaseFile)
-repository.write(() => repository.provision(pilot.queues))
-const staffAuth = createStaffAuth(repository, { staff: pilot.staff, staffKey })
-const route = createRouter(createQueue(repository, returnSeconds, pilot.queues), staffAuth)
+repository.write(() => {
+  if (!repository.installed() && config.hasPilotConfig) importPilot(repository, config.pilot)
+  if (!repository.installed() && !staffKey) {
+    if (repository.hasPilotData()) throw Error('Start with the original pilot configuration to preserve your existing queues.')
+    repository.provision([])
+    repository.markInstalled('operator')
+  }
+})
+const staffAuth = createStaffAuth(repository, { staffKey })
+const bootstrap = createBootstrap(repository, databaseFile)
+const route = createRouter(createQueue(repository, returnSeconds), staffAuth, createSettings(repository),
+  createPlatform(repository), bootstrap)
 
 const events = createEvents(repository)
 const errorCodes = {
@@ -57,10 +71,10 @@ const server = createServer(async (req, res) => {
       await serveAsset(path, req, res)
       return
     }
-    const body = await parseBody(req)
+    const body = await parseBody(req, path)
     const result = handleStaffSession({ path, body, request: req, response: res, route, staffAuth })
     if (path === '/api/events') return events.subscribe(res, result)
-    if (path === '/api/staff/logout' || (path === '/api/staff/login' && body.sessionCookie === true)) events.logout()
+    if (path === '/api/staff/logout' || (path === '/api/admin/platform' && body.action) || (path === '/api/staff/login' && body.sessionCookie === true)) events.logout()
     if (result[snapshotVersion]) res.setHeader('X-Queue-Version', result[snapshotVersion])
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(result))
@@ -89,5 +103,7 @@ server.on('close', () => {
   repository.close()
 })
 server.listen(port, host, () => {
-  console.log('http://' + host + ':' + server.address().port)
+  const origin = 'http://' + host + ':' + server.address().port
+  bootstrap.prepare(origin)
+  console.log(origin)
 })

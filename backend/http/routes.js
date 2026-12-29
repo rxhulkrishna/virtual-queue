@@ -1,3 +1,6 @@
+import { bootstrapRequest, platformChange } from './platform.js'
+import { fail } from './errors.js'
+import { settingsChange } from './settings.js'
 import { JoinCodeRequired, QueueChanged, TicketExpired, TicketUnavailable } from '../services/queue.js'
 import { createQrMatrix } from '../services/qr.js'
 
@@ -6,10 +9,6 @@ const TICKET_KEY = /^[a-f0-9]{64}$/
 const INTAKE_ACTIONS = ['open', 'close', 'end', 'capacity']
 const VISITOR_ACTIONS = ['leave', 'defer']
 const VISIT_ACTIONS = ['arrive', 'recall', 'completed', 'missed', 'cancelled', ...VISITOR_ACTIONS]
-
-export function fail(status, message, publicCode, retryAfter) {
-  throw Object.assign(Error(message), { status, publicCode, retryAfter })
-}
 
 function ticketKey(key) {
   if (typeof key !== 'string' || !TICKET_KEY.test(key)) fail(400, 'Invalid ticket key.')
@@ -71,7 +70,7 @@ function counterSettings(body, counter) {
     revision: body.revision === undefined ? undefined : revision(body.revision) }
 }
 
-export function createRouter(queue, staffAuth) {
+export function createRouter(queue, staffAuth, settings, platform, bootstrap) {
   function rateLimit(bucket, seconds, maximum) {
     const retryAfter = staffAuth.rateLimitDelay(bucket, seconds, maximum)
     if (retryAfter > 0) fail(429, 'Too many attempts. Wait and try again.', 'RATE_LIMITED', retryAfter)
@@ -80,6 +79,20 @@ export function createRouter(queue, staffAuth) {
   return (path, body, auth, address = 'local', { cookieSession = false, expectedUsername } = {}) => {
     try {
       if (path === '/api/qr') return createQrMatrix(body.value)
+      if (path === '/api/admin/bootstrap') {
+        rateLimit('bootstrap:' + address, 60, 10)
+        return bootstrap.activate(bootstrapRequest(body))
+      }
+      if (path === '/api/setup') {
+        rateLimit('setup:' + address, 60, 30)
+        if (typeof body.token !== 'string' || !TICKET_KEY.test(body.token)) fail(400, 'Open the full setup link.')
+        if (typeof body.password !== 'string' || body.password.length < 16 || body.password.length > 256) {
+          fail(400, 'Choose a password with 16 to 256 characters.')
+        }
+        const account = staffAuth.setup(body.token, body.password)
+        if (!account) fail(410, 'This setup link has expired or was already used. Ask the operator for a new link.')
+        return account
+      }
       if (path === '/api/staff/login') {
         rateLimit('login:' + address, 60, 30)
         if (typeof body.username !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(body.username) ||
@@ -93,7 +106,7 @@ export function createRouter(queue, staffAuth) {
       }
 
       let principal
-      if (path.startsWith('/api/staff/') || (path === '/api/events' && body.view === 'staff')) {
+      if (path.startsWith('/api/staff/') || path.startsWith('/api/admin/') || (path === '/api/events' && body.view === 'staff')) {
         principal = staffAuth.identify(auth, { allowDemo: !cookieSession })
         if (!principal) {
           if (cookieSession && path === '/api/staff/logout') return { signedOut: true }
@@ -103,13 +116,22 @@ export function createRouter(queue, staffAuth) {
         if (cookieSession && expectedUsername !== undefined && expectedUsername !== principal.username) {
           fail(401, 'The signed-in staff account changed. Sign in again.')
         }
+        if (path === '/api/admin/platform') {
+          if (principal.role !== 'product') fail(403, 'Product administrator access is required.')
+          return platform(principal, platformChange(body))
+        }
+        if (path === '/api/admin/settings') {
+          if (principal.role !== 'admin' || !principal.companyId) fail(403, 'Company administrator access is required.')
+          return settings(principal, settingsChange(body))
+        }
         if (path === '/api/staff/logout') {
           staffAuth.logout(principal)
           return { signedOut: true }
         }
         if (path === '/api/staff/profile') {
           const queues = queue.queueProfiles(principal.queues)
-          return cookieSession ? { username: principal.username, expiresAt: principal.expiresAt, queues } : { queues }
+          const { username, expiresAt, role, companyId } = principal
+          return { username, expiresAt, role, companyId, queues }
         }
       }
 

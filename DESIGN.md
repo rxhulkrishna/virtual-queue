@@ -11,7 +11,8 @@ A visitor, a staff member and the public display share one visual reference, the
 
 ## Layout and behavior
 
-- The header links to the staff dashboard, visitor view and public display. On the dashboard, open other views separately to keep the staff session in memory. Never put credentials into navigation or browser storage.
+- Keep visitor, ticket, display and sign-in pages free of staff navigation. Signed-in staff can open the selected queue’s visitor page and display in separate tabs. Show Company settings only to administrators. In settings, group queues and counters under the selected location and show the ticket prefix beside each queue. Never put credentials into navigation or browser storage.
+- Keep Product administration at its own address. List companies beside their accounts, keep invitation links inside a temporary dialog, and confirm access removal before saving.
 - On desktop, put the waiting list on the left and the active counter and shift summary on the right. At 770 px or less, put the active counter first, the list second and the summary last. Allow ticket rows to stack when enlarged text needs the space.
 - Show eight waiting tickets per page. Search and source filters never change who is next. Keep assisted actions in the ticket menu, and cancellation and counter pause in the counter menu. Keep arrival verification, recall and missed turns near the active visit.
 - Group queue pause, waiting capacity, closing intake and ending or reopening service under **Service controls**. Put the individual pause shortcut beside the counter status. Show the waiting count against the configured limit, or just the count for unlimited entry.

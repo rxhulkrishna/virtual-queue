@@ -10,7 +10,7 @@ export function pilotQueries(db) {
       run('UPDATE queues SET enabled=0')
       run('UPDATE queue_counters SET enabled=0')
       for (const queue of queues) {
-        run('INSERT OR IGNORE INTO companies VALUES (?)', queue.company)
+        run('INSERT OR IGNORE INTO companies(id,label) VALUES (?,?)', queue.company, queue.company)
         run(`INSERT INTO locations VALUES (?,?,?)
              ON CONFLICT(companyId,id) DO UPDATE SET label=excluded.label`,
         queue.company, queue.location, queue.locationLabel)
@@ -18,12 +18,12 @@ export function pilotQueries(db) {
         if (existing && (existing.companyId !== queue.company || existing.locationId !== queue.location)) {
           throw Error('An existing queue ID cannot move to a different company or location')
         }
-        run(`INSERT INTO queues(id,companyId,locationId,label,joinCodeRequired,allowJoinWhilePaused,returnSeconds)
-             VALUES (?,?,?,?,?,?,?)
+        run(`INSERT INTO queues(id,companyId,locationId,label,joinCodeRequired,allowJoinWhilePaused,returnSeconds,ticketPrefix)
+             VALUES (?,?,?,?,?,?,?,?)
              ON CONFLICT(id) DO UPDATE SET label=excluded.label,joinCodeRequired=excluded.joinCodeRequired,
-             allowJoinWhilePaused=excluded.allowJoinWhilePaused,returnSeconds=excluded.returnSeconds,enabled=1`,
+             allowJoinWhilePaused=excluded.allowJoinWhilePaused,returnSeconds=excluded.returnSeconds,ticketPrefix=excluded.ticketPrefix,enabled=1`,
         queue.id, queue.company, queue.location, queue.label, Number(queue.joinCodeRequired ?? false),
-        Number(queue.allowJoinWhilePaused ?? false), queue.returnSeconds ?? null)
+        Number(queue.allowJoinWhilePaused ?? false), queue.returnSeconds ?? null, queue.ticketPrefix ?? 'A')
         for (const counter of queue.counters) {
           const { id } = get(`INSERT INTO counters(companyId,locationId,slug,label) VALUES (?,?,?,?)
                               ON CONFLICT(companyId,locationId,slug) DO UPDATE SET label=excluded.label RETURNING id`,

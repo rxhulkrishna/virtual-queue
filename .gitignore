@@ -4,3 +4,6 @@ data/
 
 # Project-local development skills
 /.agents/skills/
+
+# One-time product administrator setup link for custom database paths
+*.admin-setup.txt

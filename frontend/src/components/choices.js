@@ -26,7 +26,7 @@ export function renderChoices(containerId, choices, selectedId, onChooseId) {
     button.disabled = disabled
     if (selectedId != null) button.setAttribute('aria-pressed', String(id === selectedId))
     button.onclick = () => {
-      container.closest('dialog').close()
+      container.closest('dialog')?.close()
       onChooseId(id)
     }
     if (container.children[index] !== button) container.insertBefore(button, container.children[index] || null)

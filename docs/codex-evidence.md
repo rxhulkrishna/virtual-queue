@@ -198,3 +198,19 @@ The Chromium accessibility workflow completes a visit using the keyboard. It che
 The pilot workflow uses separate visitor, walk-in, staff and display sessions. It races two staff requests against the same counter, finishes one visit during an outage and restarts the server during the other. It checks that the display and private tickets converge, a paused or ended service suppresses joining, and an ended display stays idle.
 
 All 37 Node tests and 17 Chromium workflows passed. The separate 180-second run had zero API reads or stream reopens during the stable display period. Its active visits also recovered after the simulated outage and server restart.
+
+## 2026-12-28 · Company setup, settings and staff access
+
+The user chose operator commands for initial provisioning and staff assignments, a company-scoped web settings page and separate navigation for each audience. Deployment and release verification were excluded. Codex split account and browser work across agents and integrated the settings API, migrations and workflow tests in the shared checkout. The model and reasoning effort were not exposed for this work.
+
+The operator issues single-use setup links. The server imports pilot configuration once, checks account access on protected requests, and saves company changes in synchronous SQLite transactions. A settings revision prevents one administrator from overwriting another's change or a newer capacity setting on the dashboard.
+
+All 41 Node tests and 18 Chromium workflows passed with temporary databases and generated credentials. Tests covered the version 9 upgrade and ticket recovery, concurrent link redemption and settings edits, cross-company access, assignment and disablement, archive guards, and a recovered receipt with its original prefix. The browser workflow activated an administrator, created a location, counter and queue, archived and restored that queue, decoded its QR and called a visitor from a separate staff session. The public display and private ticket showed the call. The settings page fit widths of 1280, 390 and 320 CSS pixels. These were local simulations. The user's pilot database was not migrated during testing.
+
+## 2026-12-28 · Product administration in the browser
+
+The user wanted to manage companies and accounts through a page. Codex coordinated the browser and server implementations against a common API, then exercised them with isolated Playwright sessions. The model and reasoning effort were unavailable. The server uses the same provisioning rules for the page and the optional local commands. It checks the product role separately from queue and company permissions.
+
+The first product administrator uses a private, expiring link held on the server computer. A two-server test verified that one setup request succeeds and a simultaneous request cannot create a second administrator. The tests also check stale revisions, invitation replacement, role boundaries, cookie origin checks and revocation of signed-in staff sessions. The version 11 upgrade preserved an existing staff assignment and a pending invitation. A separate startup test imported a temporary pilot file and verified that later starts retained database edits.
+
+All 46 Node tests passed. The browser check for Product administration activated the first administrator, created a company, copied an invitation, reissued it, activated a company administrator, searched accounts, changed a staff member's assignments, cancelled and confirmed account deactivation, and signed out. Layout checks covered widths of 1280, 390 and 320 CSS pixels. No real accounts or pilot data were used.

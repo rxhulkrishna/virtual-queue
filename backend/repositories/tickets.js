@@ -2,7 +2,10 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { migrate } from '../database/migrate.js'
+import { settingsQueries } from './settings.js'
 import { pilotQueries } from './pilot.js'
+import { accountQueries } from './accounts.js'
+import { platformQueries } from './platform.js'
 
 export function openRepository(file) {
   mkdirSync(dirname(file), { recursive: true })
@@ -46,6 +49,9 @@ export function openRepository(file) {
   const nextPosition = queue => get('SELECT coalesce(max(position),0)+1 AS next FROM tickets WHERE queueId=?', queue).next
   return {
     ...pilotQueries(db),
+    ...settingsQueries(db),
+    ...accountQueries(db),
+    ...platformQueries(db),
     read, write,
     changes: () => changes.get(),
     liveState: (queue, now) => live.get(now, now, now, queue),
@@ -86,8 +92,8 @@ export function openRepository(file) {
     defer: (id, queue, now) => run('UPDATE tickets SET position=?,deferredAt=? WHERE id=?', nextPosition(queue), now, id),
     insert(hash, source, queue, joinedAt) {
       const { number } = get('SELECT coalesce(max(number),0)+1 AS number FROM tickets WHERE queueId=?', queue)
-      run('INSERT INTO tickets(request_hash,source,queueId,position,number,shareable,joinedAt) VALUES (?,?,?,?,?,1,?)',
-        hash, source, queue, nextPosition(queue), number, joinedAt)
+      run('INSERT INTO tickets(request_hash,source,queueId,position,number,shareable,joinedAt,issuedPrefix) VALUES (?,?,?,?,?,1,?,(SELECT ticketPrefix FROM queues WHERE id=?))',
+        hash, source, queue, nextPosition(queue), number, joinedAt, queue)
     },
     callRequest: hash => get('SELECT queueId,counterId,ticketId FROM call_requests WHERE keyHash=?', hash),
     recordCall: (hash, queue, counter, id) => run('INSERT INTO call_requests VALUES (?,?,?,?)', hash, queue, counter, id),

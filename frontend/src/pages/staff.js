@@ -1,3 +1,4 @@
+import { staffNav } from '../components/staffNav.js'
 import { mountAnnouncements } from '../components/announcements.js'
 import { api } from '../api/api.js'
 import { watch } from '../api/live.js'
@@ -58,7 +59,8 @@ function preferredQueue(queues) {
 export function mountStaff() {
   function showSignIn(message = '') {
     for (const id of ['desk', 'staffOperations', 'staffTools', 'profile', 'staffNotice', 'queuePicker', 'queueState']) $(id).hidden = true
-    for (const id of ['accountName', 'accountLocation', 'profileInitials', 'accountInitials']) show(id, '')
+    staffNav(null)
+    $('reloadDesk').hidden = true
     $('login').hidden = false
     show('staffTitle', 'Staff sign-in')
     for (const id of ['staffQueueName', 'staffBranchName', 'singleQueueName']) show(id, '')
@@ -67,21 +69,24 @@ export function mountStaff() {
     $('key').focus()
   }
 
+  $('reloadDesk').onclick = () => location.reload()
   const signInButton = $('login').querySelector('button')
 
   async function openDashboard(session, demoKey) {
+    if (session.role === 'product') return location.replace('/admin')
     const staffKey = demoKey || { username: session.username }
     const queue = preferredQueue(session.queues)
-    if (!queue) throw Error('This account has no queue access.')
+    if (!queue) {
+      $('key').value = ''
+      if (session.role === 'admin') return location.replace('/settings')
+      await api.signOut(staffKey)
+      throw Error('No active queues are assigned to your account. Ask your operator for access.')
+    }
     const dashboard = await api.dashboard(staffKey, queue)
     $('key').value = ''
     $('login').hidden = true
     for (const id of ['desk', 'staffOperations', 'staffTools', 'profile', 'queueState']) $(id).hidden = false
-    const name = session.username || 'Local staff'
-    const initials = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
-    show('accountName', name)
-    show('accountInitials', initials)
-    show('profileInitials', initials)
+    staffNav(session)
     show('staffTitle', 'Queue overview')
     show('connection', '')
     $('staffTitle').focus()
@@ -99,6 +104,11 @@ export function mountStaff() {
     })
   }
 
+  if (new URLSearchParams(location.search).get('signin') === '1') {
+    history.replaceState(null, '', '/staff')
+    $('username').focus()
+    return
+  }
   void run(signInButton, async () => {
     try {
       await openDashboard(await api.profile())
@@ -232,9 +242,11 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   }
 
   function sessionError(error) {
+    if (error.status === 404 || error.status === 410) $('reloadDesk').hidden = false
     if (![401, 403].includes(error.status)) return false
     stopSession(error.status === 403 ? 'You no longer have access to this queue. Sign in again.'
       : 'Your staff session ended. Sign in again to continue.')
+    $('reloadDesk').hidden = error.status !== 403
     return true
   }
 
@@ -519,6 +531,7 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
     snapshot = data
     sampledAt = performance.now()
     queueReady = true
+    $('reloadDesk').hidden = true
     counter = data.counter
     const current = chosenCounter()
     if (previous && (previous.revision !== current.revision || previous.paused !== current.paused ||
@@ -600,14 +613,18 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   }
 
   function updateLinks(target = queue) {
-    document.querySelector('.brand').href = queueUrl('/', target)
+    document.querySelector('.brand').href = queueUrl('/staff', target)
+    $('settingsLink').href = queueUrl('/settings', target)
     $('visitorView').href = queueUrl('/', target)
     $('publicDisplay').href = displayUrl(target)
     $('openDisplay').href = displayUrl(target)
   }
 
   function updateQueuePicker() {
-    if (!snapshot || signedOut || snapshot.queues.length < 2) return
+    if (!snapshot || signedOut) return
+    $('singleQueue').hidden = snapshot.queues.length > 1
+    $('queueSelectors').hidden = snapshot.queues.length < 2
+    if (snapshot.queues.length < 2) return
     renderQueuePicker(snapshot.queues, queue, id => {
       if (id !== queue) void switchScope(id, undefined)
     })
@@ -658,8 +675,6 @@ function mountDashboard(staffKey, initialData, showSignIn, hasServerSession) {
   }
 
   $('queuePicker').hidden = false
-  $('singleQueue').hidden = initialData.queues.length > 1
-  $('queueSelectors').hidden = initialData.queues.length < 2
   $('queueSearch').oninput = updateQueuePicker
   $('queueDialog').onclose = () => {
     $('queueSearch').value = ''

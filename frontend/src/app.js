@@ -1,9 +1,12 @@
+import { mountProduct } from './pages/product.js'
 import { mountDialogs } from './shared/dialogs.js'
 import { icon } from './components/icons.js'
 import { mountHome } from './pages/home.js'
 import { mountTicket } from './pages/ticket.js'
 import { mountDisplay } from './pages/display.js'
 import { queueUrl } from './shared/queueContext.js'
+import { mountSettings } from './pages/settings.js'
+import { mountSetup } from './pages/setup.js'
 import { mountStaff } from './pages/staff.js'
 import { $ } from './shared/ui.js'
 
@@ -11,6 +14,9 @@ const pages = {
   '/': ['home', mountHome],
   '/ticket': ['private', mountTicket],
   '/staff': ['staff', mountStaff],
+  '/admin': ['product', mountProduct],
+  '/setup': ['setup', mountSetup],
+  '/settings': ['settings', mountSettings],
   '/display': ['display', mountDisplay]
 }
 
@@ -28,26 +34,26 @@ for (const element of document.querySelectorAll('[data-icon]')) {
 mountDialogs()
 
 const brand = document.querySelector('.brand')
-brand.href = $('visitorView').href = queueUrl('/')
-$('switch').href = queueUrl('/staff')
-$('publicDisplay').href = queueUrl('/display')
-const selected = section === 'staff' ? 'switch' : section === 'display' ? 'publicDisplay' : 'visitorView'
-$(selected).setAttribute('aria-current', 'page')
-document.title = (section === 'private' ? 'Your ticket' : $(selected).textContent) + ' · Virtual Queue'
-if (section !== 'private') {
-  $(selected).onclick = event => {
-    event.preventDefault()
-    $(section === 'staff' ? 'staffTitle' : 'main').focus()
-    window.scrollTo(0, 0)
-  }
+const titles = {
+  product: 'Product administration', staff: 'Staff dashboard', settings: 'Company settings', setup: 'Account setup',
+  private: 'Your ticket', display: 'Public display', home: 'Join the queue'
 }
-if (section === 'staff') {
-  // Keep the active desk open when staff check public pages.
-  for (const link of [brand, $('visitorView'), $('publicDisplay')]) {
+document.title = titles[section] + ' · Virtual Queue'
+if (section === 'staff' || section === 'settings' || section === 'product') {
+  brand.href = section === 'product' ? '/admin' : queueUrl('/staff')
+  for (const link of [$('visitorView'), $('publicDisplay')]) {
     link.target = '_blank'
     link.rel = 'noopener'
   }
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) location.reload()
+  })
+} else {
+  $('staffNav').remove()
+  if (section === 'display' || section === 'setup') brand.removeAttribute('href')
+  else brand.href = queueUrl('/')
 }
+document.querySelector('[data-open="helpDialog"]').hidden = ['setup', 'settings', 'display', 'product'].includes(section)
 page.hidden = false
 page.querySelector('[data-messages]').append($('messages'))
 mount()

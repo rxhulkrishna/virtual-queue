@@ -34,11 +34,10 @@ export class QueueChanged extends Error {
 }
 export class JoinCodeRequired extends Error {}
 
-export function createQueue(repo, returnSeconds = 180, queues = []) {
-  const prefixes = new Map(queues.map(({ id, ticketPrefix }) => [id, ticketPrefix]))
-  const prefix = id => prefixes.get(id) ?? 'A'
-  const compactPrefix = id => prefix(id) === 'A' ? {} : { ticketPrefix: prefix(id) }
-  const ticketNumber = ({ id, number, queueId }) => ({ id, number, ...compactPrefix(queueId) })
+export function createQueue(repo, returnSeconds = 180) {
+  const compactPrefix = ticketPrefix => ticketPrefix === 'A' ? {} : { ticketPrefix }
+  const ticketNumber = ({ id, number, queueId, issuedPrefix }) =>
+    ({ id, number, ...compactPrefix(issuedPrefix ?? getQueue(queueId).ticketPrefix) })
 
   function getQueue(id) {
     const queue = repo.queue(id)
@@ -55,7 +54,7 @@ export function createQueue(repo, returnSeconds = 180, queues = []) {
   function overview(queue, now, counters = repo.counters(queue.id, now)) {
     const { id, label, companyId, locationId, location, paused } = queue
     const count = repo.count(id)
-    return { id, label, ticketPrefix: prefix(id), companyId, locationId, location, count, paused: Boolean(paused),
+    return { id, label, ticketPrefix: queue.ticketPrefix, companyId, locationId, location, count, paused: Boolean(paused),
       intake: intakeStatus(queue, count), availability: availability(queue, counters) }
   }
 
@@ -81,11 +80,11 @@ export function createQueue(repo, returnSeconds = 180, queues = []) {
     requireShareable(ticket, now)
     const { id, number, status, returnBy, resolvedAt, queueId, position, deferredAt } = ticket
     const waiting = status === 'waiting'
-    const queue = getQueue(queueId)
+    const queue = repo.receiptQueue(queueId)
     const counter = repo.namedCounter(ticket.counterId)
     const arrival = status === 'called' ? repo.arrivalByTicket(id) : null
-    return snapshot(repo, 'ticket', {
-      id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label, ticketPrefix: prefix(queueId),
+    const view = {
+      id, number, status, returnBy, resolvedAt, queue: queueId, label: queue.label, ticketPrefix: ticket.issuedPrefix ?? queue.ticketPrefix,
       recalledAt: ticket.recalledAt, serverTime: now,
       paused: Boolean(queue.paused), message: queue.pauseMessage,
       availability: availability(queue, repo.counters(queueId, now)),
@@ -98,7 +97,8 @@ export function createQueue(repo, returnSeconds = 180, queues = []) {
       counterLabel: counter?.label ?? null,
       arrivalCode: arrival && arrival.expiresAt > now && arrival.usedAt === null ? arrival.code : null,
       current: repo.calls(queueId)[0]?.id ?? null
-    }, now)
+    }
+    return queue.enabled ? snapshot(repo, 'ticket', view, now) : view
   }
 
   function createTicket(key, source, queueId, joinCode) {
@@ -169,12 +169,12 @@ export function createQueue(repo, returnSeconds = 180, queues = []) {
       return { view, queueId, expiresAt, overviewIds, state: readState(repo, queueId, now, overviewIds) }
     }),
     queueProfiles: ids => repo.read(() => ids.map(id => {
-      const { label, location } = getQueue(id)
-      return { id, label, location, ticketPrefix: prefix(id) }
+      const { label, location, ticketPrefix } = getQueue(id)
+      return { id, label, location, ticketPrefix }
     })),
     summary: (queueId = MAIN) => repo.read(() => {
-      getQueue(queueId)
-      return { count: repo.count(queueId), current: repo.calls(queueId)[0]?.id ?? null, ...compactPrefix(queueId) }
+      const { ticketPrefix } = getQueue(queueId)
+      return { count: repo.count(queueId), current: repo.calls(queueId)[0]?.id ?? null, ...compactPrefix(ticketPrefix) }
     }),
     display: (queueId = MAIN, joinCode) => repo.read(() => {
       const queue = getQueue(queueId)
@@ -182,7 +182,7 @@ export function createQueue(repo, returnSeconds = 180, queues = []) {
       const count = repo.count(queueId)
       const now = repo.now()
       return snapshot(repo, 'display', {
-        ticketPrefix: prefix(queueId),
+        ticketPrefix: queue.ticketPrefix,
         announcements: repo.announcements(queueId, now), serverTime: now,
         availability: availability(queue, repo.counters(queueId, now)),
         queue: queueId, label, location, count, paused: Boolean(paused), intake: intakeStatus(queue, count),

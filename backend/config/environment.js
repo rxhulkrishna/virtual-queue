@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const isSlug = value => typeof value === 'string' && value.length <= 64 && slug.test(value)
 const isLabel = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 80
@@ -10,7 +12,7 @@ const defaults = {
   staff: []
 }
 
-function pilotConfig(raw) {
+export function pilotConfig(raw) {
   if (!raw) return defaults
   let config
   try { config = JSON.parse(raw) }
@@ -71,9 +73,12 @@ function pilotConfig(raw) {
 }
 
 export function loadConfig(env = process.env) {
-  const pilot = pilotConfig(env.QUEUE_PILOT_CONFIG)
+  const rawPilot = env.QUEUE_PILOT_CONFIG
   const staffKey = env.STAFF_KEY
-  if ((staffKey && staffKey.length < 16) || (!staffKey && !pilot.staff.length)) {
+  const databaseFile = env.QUEUE_DB || 'data/queue.sqlite'
+  const localPilot = !env.QUEUE_DB && !staffKey && rawPilot === undefined &&
+    existsSync(databaseFile) && existsSync('data/pilot-local.json')
+  if (staffKey && staffKey.length < 16) {
     throw Error('Set STAFF_KEY to at least 16 characters or provision individual staff accounts')
   }
   const port = Number(env.PORT ?? 3000)
@@ -89,7 +94,10 @@ export function loadConfig(env = process.env) {
     host: '127.0.0.1',
     port,
     staffKey,
-    pilot,
-    databaseFile: env.QUEUE_DB || 'data/queue.sqlite'
+    hasPilotConfig: Boolean(rawPilot || localPilot),
+    get pilot() {
+      return pilotConfig(localPilot ? readFileSync('data/pilot-local.json', 'utf8') : rawPilot)
+    },
+    databaseFile
   }
 }

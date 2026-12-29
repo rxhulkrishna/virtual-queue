@@ -4,17 +4,14 @@ import { displayUrl, joinUrl, queueTitle, ticketUrl } from '../shared/queueConte
 import { confirmAction, copyLink, openDialog } from '../shared/dialogs.js'
 import { createQrView } from '../components/arrivals.js'
 
-export function mountStaffTools({ label, getQueue, issueJoinCode, refreshTotals }) {
+export function mountShareDialog() {
   const dialog = $('shareDialog')
   const drawQr = createQrView($('shareQr'), () => show('shareStatus', 'The QR could not be loaded. You can still copy or open the link.'))
-  const handoffs = new Map()
-  let latestId
   let activeLink
 
-  function share({ title, description, url, qrLabel, number, expiresAt, entry = false, reusable = false }) {
-    const queue = getQueue()
+  function share(queue, { title, description, url, qrLabel, number, expiresAt, entry = false, reusable = false }) {
     show('paperLabel', entry ? 'Virtual Queue' : 'Your ticket')
-    show('paperNumber', entry ? 'Join the queue' : label(number))
+    show('paperNumber', entry ? 'Join the queue' : number)
     show('paperLocation', queueTitle(queue.label, queue.location))
     show('paperAction', entry ? 'Scan to join' : 'Track your turn')
     show('paperInstruction', entry ? 'Open the link and confirm to get your number.' : 'Scan to check your place and see which counter to visit.')
@@ -38,34 +35,47 @@ export function mountStaffTools({ label, getQueue, issueJoinCode, refreshTotals 
     })
   }
 
-  function shareHandoff(id) {
-    const handoff = handoffs.get(id)
-    if (handoff) share(handoff)
-  }
-
-  $('showHandoff').onclick = () => shareHandoff(latestId)
   $('copyShare').onclick = () => run($('copyShare'), () => {
     if (activeLink) return copyLink(activeLink.href, () => show('shareStatus', 'Link copied.'))
   })
   $('printShare').onclick = () => window.print()
-  dialog.onclose = () => {
-    if (dialog.open) return
+  function clear() {
     activeLink = undefined
     $('shareLink').removeAttribute('href')
     drawQr('', '')
   }
 
+  dialog.onclose = () => { if (!dialog.open) clear() }
+  return { share, clear }
+}
+
+export function shareJoinQr(share, queue, reusable = false) {
+  $('openDisplay').href = displayUrl(queue.queue)
+  share(queue, {
+    entry: true, reusable,
+    title: 'Join this queue',
+    description: 'Scan to open the join page. Visitors confirm before joining.',
+    url: joinUrl(queue.queue),
+    qrLabel: 'Open the join page'
+  })
+}
+
+export function mountStaffTools({ label, getQueue, issueJoinCode, refreshTotals }) {
+  const dialog = $('shareDialog')
+  const { share, clear } = mountShareDialog()
+  const handoffs = new Map()
+  let latestId
+
+  function shareHandoff(id) {
+    const handoff = handoffs.get(id)
+    if (handoff) share(getQueue(), { ...handoff, number: label(handoff.number) })
+  }
+
+  $('showHandoff').onclick = () => shareHandoff(latestId)
   $('makeJoinCode').onclick = () => {
-    const { queue, joinCodeRequired } = getQueue()
-    if (joinCodeRequired) return createTemporaryQr()
-    $('openDisplay').href = displayUrl(queue)
-    share({
-      entry: true, reusable: true,
-      title: 'Join this queue',
-      description: 'Scan to open the join page. Visitors confirm before joining.',
-      url: joinUrl(queue),
-      qrLabel: 'Open the join page'
-    })
+    const queue = getQueue()
+    if (queue.joinCodeRequired) return createTemporaryQr()
+    shareJoinQr(share, queue, true)
   }
   $('temporaryQr').onclick = () => {
     dialog.close()
@@ -79,7 +89,7 @@ export function mountStaffTools({ label, getQueue, issueJoinCode, refreshTotals 
       const { queue, code, expiresAt } = entry
       $('openDisplay').href = displayUrl(queue, code, expiresAt)
       $('publicDisplay').href = displayUrl(queue, code, expiresAt)
-      share({
+      share(getQueue(), {
         entry: true, expiresAt,
         title: 'Join this queue',
         description: 'Share this QR at the venue. It expires at ' + formatTime(expiresAt) + '.',
@@ -127,9 +137,7 @@ export function mountStaffTools({ label, getQueue, issueJoinCode, refreshTotals 
     reset({ keepHandoffs = false } = {}) {
       if (dialog.open) dialog.close()
       if ($('pauseDialog').open) $('pauseDialog').close()
-      activeLink = undefined
-      $('shareLink').removeAttribute('href')
-      drawQr('', '')
+      clear()
       if (!keepHandoffs) {
         handoffs.clear()
         latestId = undefined

@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#2554dc">
   <title>Virtual Queue</title>
   <link rel="stylesheet" href="/styles/main.css">
+  <link rel="stylesheet" href="/styles/settings.css">
+  <link rel="stylesheet" href="/styles/product.css">
   <link rel="stylesheet" href="/styles/operations.css">
   <link rel="stylesheet" href="/styles/announcements.css">
   <link rel="stylesheet" href="/styles/visitorAlerts.css">
@@ -19,10 +21,11 @@
         <svg width="36" height="36" viewBox="0 0 38 38" fill="none" aria-hidden="true"><rect x="2" y="7" width="28" height="21" rx="5" transform="rotate(-13 2 7)" fill="#8aaeff"/><path d="M10 10h22a5 5 0 0 1 5 5v3a4 4 0 0 0 0 8v2a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5v-2a4 4 0 0 0 0-8v-3a5 5 0 0 1 5-5" fill="#2554DC"/><path d="M26.5 13v3m0 4v3m0 4v3" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
         Virtual Queue
       </a>
-      <nav class="nav" aria-label="Main">
-        <a href="/staff" id="switch" data-icon="dashboard">Staff dashboard</a>
+      <nav class="nav" id="staffNav" aria-label="Staff" hidden>
+        <a href="/staff" id="switch" data-icon="dashboard" hidden>Staff dashboard</a>
         <a href="/" id="visitorView" data-icon="person">Visitor view</a>
         <a href="/display" id="publicDisplay" data-icon="public">Public display</a>
+        <a href="/settings" id="settingsLink" data-icon="filter" hidden>Company settings</a>
       </nav>
       <div class="account row">
         <span id="liveStatus" role="status" hidden></span>
@@ -194,6 +197,223 @@
       <p id="displayWaiting"></p>
     </section>
 
+    <section id="product" hidden>
+      <div data-messages></div>
+      <p class="center" id="productLoading" role="status">Checking admin access…</p>
+      <div id="productAccess" class="center" hidden>
+        <h1 id="productAccessTitle">Product admin sign-in</h1>
+        <p id="productAccessHint" role="status"></p>
+        <form class="stack panel" id="productLogin">
+          <label>Username
+            <input id="productUsername" autocomplete="username" required maxlength="64" autocapitalize="none" spellcheck="false">
+          </label>
+          <label>Password
+            <input id="productPassword" type="password" maxlength="256" required autocomplete="current-password">
+          </label>
+          <label id="productConfirmField" hidden>Confirm password
+            <input id="productConfirm" type="password" maxlength="256" autocomplete="new-password">
+          </label>
+          <button id="productSubmit" class="btn primary">Sign in</button>
+        </form>
+        <a id="returnToStaff" class="textbtn" href="/staff" hidden>Return to staff dashboard</a>
+      </div>
+      <div id="productDesk" hidden>
+        <div class="row between wrap heading">
+          <h1>Product administration</h1>
+          <div class="row wrap">
+            <button class="icon" id="refreshProduct" data-icon="reset" aria-label="Refresh accounts" title="Refresh accounts"></button>
+            <button class="btn primary" id="newCompany" data-icon="plus">Add company</button>
+          </div>
+        </div>
+        <p id="productNotice" role="status"></p>
+        <div id="productEmpty" class="panel stack" hidden>
+          <h2>Add your first company</h2>
+          <p>Choose its name and first administrator. They’ll use a private link to set a password and configure their locations, counters and queues.</p>
+        </div>
+        <div id="productLayout" class="settingsLayout">
+          <section class="panel" aria-labelledby="companiesTitle">
+            <div class="row">
+              <h2 id="companiesTitle">Companies</h2>
+              <span class="count" id="productCount"></span>
+            </div>
+            <label class="field" id="findCompany" data-icon="search">
+              <input id="companySearch" type="search" placeholder="Find a company" aria-label="Find a company">
+            </label>
+            <div id="companyChoices" class="options"></div>
+            <p id="companyNotFound" hidden>No matching companies.</p>
+          </section>
+          <section id="companyDetail" aria-labelledby="selectedCompany">
+            <div class="row wrap between">
+              <div>
+                <h2 id="selectedCompany" tabindex="-1"></h2>
+                <p class="row location" id="companySummary" data-icon="ticket"><span id="queueSummary"></span></p>
+              </div>
+              <div class="row wrap" id="accountActions">
+                <button id="newAdmin" class="btn" data-icon="person">Add admin</button>
+                <button id="newStaff" class="btn" data-icon="plus">Add staff</button>
+              </div>
+            </div>
+            <p id="productHint"></p>
+            <section class="panel" aria-labelledby="productAccountsTitle">
+              <div class="row between wrap">
+                <h3 id="productAccountsTitle">Accounts</h3>
+                <label class="field" data-icon="search">
+                  <input type="search" id="userSearch" placeholder="Find a username" aria-label="Find a username">
+                </label>
+              </div>
+              <div id="productAccounts"></div>
+              <p id="accountsEmpty"></p>
+            </section>
+          </section>
+        </div>
+      </div>
+      <dialog id="manageAccount" aria-labelledby="manageTitle">
+        <div class="row between titlebar">
+          <h2 id="manageTitle"></h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <form id="accountForm" class="stack">
+          <div class="stack" id="companyFields">
+            <label>Company name<input required maxlength="80" id="newCompanyName"></label>
+            <label>Company ID
+              <input required id="newCompanyId" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="64" spellcheck="false" autocapitalize="none">
+              <small>Use lowercase letters, numbers and hyphens. This ID is permanent.</small>
+            </label>
+          </div>
+          <p id="accountHint"></p>
+          <label><span id="newUsernameLabel">Username</span>
+            <input id="newUsername" maxlength="64" autocomplete="off" required autocapitalize="none" spellcheck="false">
+            <small id="usernameHelp">Start with a lowercase letter or number. You can also use dots, hyphens and underscores.</small>
+          </label>
+          <fieldset id="chooseQueues">
+            <legend>Assigned queues</legend>
+            <div id="accountQueues"></div>
+          </fieldset>
+          <p class="danger" role="alert" id="manageError"></p>
+          <button type="button" id="reloadProduct" class="btn" hidden>Reload accounts</button>
+          <button class="btn primary" id="saveAccount">Create account</button>
+        </form>
+      </dialog>
+      <dialog id="inviteDialog" aria-labelledby="inviteTitle">
+        <div class="row between titlebar">
+          <h2 id="inviteTitle">Share setup link</h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <div class="stack">
+          <p>Send this link privately to <strong id="inviteUser"></strong>. It works once and expires in 24 hours.</p>
+          <label>Setup link<input readonly id="inviteLink" autocomplete="off" spellcheck="false"></label>
+          <button class="btn primary" id="copyInvite" data-icon="share">Copy link</button>
+          <p id="copyInviteStatus" role="status"></p>
+        </div>
+      </dialog>
+    </section>
+
+    <section id="setup" class="center" aria-labelledby="setupTitle" hidden>
+      <h1 id="setupTitle">Set your password</h1>
+      <div data-messages></div>
+      <form id="setupForm" class="stack panel">
+        <label>New password
+          <input type="password" id="setupPassword" required minlength="16" maxlength="256" autocomplete="new-password" aria-describedby="passwordHint">
+          <small id="passwordHint">Use 16 to 256 characters.</small>
+        </label>
+        <label>Confirm password
+          <input type="password" id="setupConfirm" required minlength="16" maxlength="256" autocomplete="new-password">
+        </label>
+        <button id="finishSetup" class="btn primary">Set password</button>
+      </form>
+      <div id="setupDone" class="stack panel" hidden>
+        <p>Sign in with your username <strong id="setupUsername"></strong> and your new password.</p>
+        <a class="btn primary" href="/staff?signin=1">Sign in</a>
+      </div>
+    </section>
+
+    <section id="settings" aria-labelledby="settingsTitle" hidden>
+      <div class="row wrap between heading">
+        <div>
+          <h1 id="settingsTitle">Company settings</h1>
+          <div class="row wrap" id="companyHeading" hidden>
+            <span id="companyName"></span>
+            <button id="editCompany" class="textbtn">Rename company</button>
+          </div>
+        </div>
+        <button class="btn" id="reloadSettings" data-icon="reset" hidden>Reload settings</button>
+      </div>
+      <div data-messages></div>
+      <p id="settingsNotice" role="status">Loading settings…</p>
+      <div class="settingsLayout" id="settingsLayout" hidden>
+        <section class="panel" aria-labelledby="locationsTitle">
+          <div class="row between">
+            <h2 id="locationsTitle">Locations</h2>
+          </div>
+          <div id="locationChoices" class="options"></div>
+          <button id="addLocation" class="btn" data-icon="plus">Add location</button>
+        </section>
+        <div id="locationDetail" class="stack">
+          <div class="row wrap between">
+            <h2 id="locationName" tabindex="-1"></h2>
+            <button class="textbtn" id="editLocation">Edit location</button>
+          </div>
+          <p id="locationHint"></p>
+          <section class="panel" id="queueSection" aria-labelledby="queuesTitle">
+            <div class="row wrap between">
+              <h3 id="queuesTitle">Queues</h3>
+              <button id="addQueue" class="btn primary" data-icon="plus">Add queue</button>
+            </div>
+            <div id="queueRows"></div>
+          </section>
+          <section class="panel" id="counterSection" aria-labelledby="countersTitle">
+            <div class="row wrap between">
+              <h3 id="countersTitle">Counters</h3>
+              <button id="addCounter" class="btn" data-icon="plus">Add counter</button>
+            </div>
+            <div id="counterRows"></div>
+          </section>
+        </div>
+      </div>
+      <dialog id="settingDialog" aria-labelledby="settingTitle">
+        <div class="row between titlebar">
+          <h2 id="settingTitle"></h2>
+          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+        </div>
+        <form id="settingForm" class="stack">
+          <label><span id="settingLabelText"></span>
+            <input id="settingLabel" required maxlength="80" autofocus>
+          </label>
+          <label id="settingIdField">ID
+            <input id="settingId" required maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" spellcheck="false" autocapitalize="none" aria-describedby="idHint">
+            <small id="idHint"></small>
+          </label>
+          <fieldset id="queueFields" class="stack">
+            <legend class="sr">Queue options</legend>
+            <div class="settingPair">
+              <label>Ticket prefix<input id="settingPrefix" maxlength="1" required pattern="[a-zA-Z]" aria-describedby="prefixHint">
+                <small id="prefixHint">One letter, A to Z.</small>
+              </label>
+              <label>Waiting capacity<input id="settingCapacity" maxlength="16" inputmode="numeric" pattern="[0-9]+" placeholder="Unlimited"></label>
+            </div>
+            <label>Return time in seconds
+              <input id="settingSeconds" maxlength="5" inputmode="numeric" pattern="[0-9]+" placeholder="Use system default">
+            </label>
+            <fieldset class="stack">
+              <legend>Assigned counters</legend>
+              <small>Choose at least one. A shared counter can serve one ticket at a time.</small>
+              <div id="settingCounters"></div>
+            </fieldset>
+            <div>
+              <label class="row"><input id="settingCode" type="checkbox">Require a temporary join QR</label>
+              <label class="row"><input id="settingPaused" type="checkbox">Allow entry when all counters are paused</label>
+            </div>
+          </fieldset>
+          <p class="danger" id="settingError" role="alert"></p>
+          <div class="row wrap confirm">
+            <button type="button" class="btn" id="reloadDraft" hidden>Reload settings</button>
+            <button type="button" class="btn" data-close>Cancel</button>
+            <button class="btn primary" id="saveSetting">Save changes</button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+
     <section id="staff" aria-labelledby="staffTitle" hidden>
       <div class="heading row between">
         <div>
@@ -228,6 +448,7 @@
         <input id="key" type="password" required autocomplete="current-password">
         <button class="btn primary">Sign in</button>
       </form>
+      <button id="reloadDesk" class="btn" data-icon="reset" hidden>Reload dashboard</button>
       <p id="staffNotice" class="notice" role="status" hidden></p>
       <p id="receipt" role="status"></p>
       <div id="desk" class="board" hidden>
@@ -317,19 +538,6 @@
           <p id="metricsMessage" role="status"></p>
         </section>
       </div>
-      <dialog id="accountDialog" aria-labelledby="accountTitle">
-        <div class="row between titlebar">
-          <h2 id="accountTitle">Staff account</h2>
-          <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
-        </div>
-        <div class="stack">
-          <div class="row">
-            <span class="avatar" id="accountInitials" aria-hidden="true"></span>
-            <div class="grow"><strong id="accountName"></strong><p id="accountLocation"></p></div>
-          </div>
-          <button class="choice" id="out" data-icon="log">Sign out</button>
-        </div>
-      </dialog>
       <dialog id="filterDialog" aria-labelledby="filterChoicesTitle">
         <div class="row between titlebar">
           <h2 id="filterChoicesTitle">Filter by source</h2>
@@ -469,39 +677,6 @@
           <button class="btn" id="refreshMetrics" data-icon="reset">Refresh totals</button>
         </div>
       </dialog>
-      <dialog id="shareDialog" aria-labelledby="shareTitle">
-        <div class="row between titlebar">
-          <h2 id="shareTitle">Share ticket</h2>
-          <button class="icon flat" data-close data-icon="close" aria-label="Close" autofocus></button>
-        </div>
-        <div class="stack">
-          <p id="shareDescription"></p>
-          <p id="joinPolicy"></p>
-          <div class="paper-ticket">
-            <div class="paper-only passTop">
-              <span id="paperLabel"></span>
-              <strong class="num" id="paperNumber"></strong>
-              <span id="paperLocation"></span>
-            </div>
-            <div class="paper-only stub"></div>
-            <div class="paper-only paper-guide">
-              <strong id="paperAction"></strong>
-              <p id="paperInstruction"></p>
-            </div>
-            <div class="qr-face" id="shareQr"></div>
-            <p class="paper-only" id="paperNote"></p>
-          </div>
-          <p id="shareStatus" role="status"></p>
-          <div class="row wrap">
-            <button class="btn primary grow" id="copyShare" data-icon="share">Copy link</button>
-            <button class="btn grow" id="printShare" disabled data-icon="print">Print QR</button>
-          </div>
-          <a class="btn" id="shareLink" target="_blank" rel="noopener" data-icon="ticket"><span id="shareLinkLabel">Open link</span></a>
-          <small id="handoffHint" hidden>Keep this link private. Anyone with it can view the ticket.</small>
-          <button class="btn" id="temporaryQr" data-icon="clock" hidden>Create short-lived join QR</button>
-          <a class="btn" id="openDisplay" href="/display" target="_blank" rel="noopener" data-icon="public">Open public display</a>
-        </div>
-      </dialog>
       <dialog id="serviceDialog" aria-labelledby="serviceTitle">
         <div class="row between titlebar">
           <h2 id="serviceTitle">Service controls</h2>
@@ -581,6 +756,54 @@
         </form>
       </dialog>
     </section>
+
+    <dialog id="accountDialog" aria-labelledby="accountTitle">
+      <div class="row between titlebar">
+        <h2 id="accountTitle">Staff account</h2>
+        <button class="icon flat" data-close data-icon="close" aria-label="Close"></button>
+      </div>
+      <div class="stack">
+        <div class="row">
+          <span class="avatar" id="accountInitials" aria-hidden="true"></span>
+          <div class="grow"><strong id="accountName"></strong><p id="accountLocation"></p></div>
+        </div>
+        <button class="choice" id="out" data-icon="log">Sign out</button>
+      </div>
+    </dialog>
+
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <div class="row between titlebar">
+        <h2 id="shareTitle">Share ticket</h2>
+        <button class="icon flat" data-close data-icon="close" aria-label="Close" autofocus></button>
+      </div>
+      <div class="stack">
+        <p id="shareDescription"></p>
+        <p id="joinPolicy"></p>
+        <div class="paper-ticket">
+          <div class="paper-only passTop">
+            <span id="paperLabel"></span>
+            <strong class="num" id="paperNumber"></strong>
+            <span id="paperLocation"></span>
+          </div>
+          <div class="paper-only stub"></div>
+          <div class="paper-only paper-guide">
+            <strong id="paperAction"></strong>
+            <p id="paperInstruction"></p>
+          </div>
+          <div class="qr-face" id="shareQr"></div>
+          <p class="paper-only" id="paperNote"></p>
+        </div>
+        <p id="shareStatus" role="status"></p>
+        <div class="row wrap">
+          <button class="btn primary grow" id="copyShare" data-icon="share">Copy link</button>
+          <button class="btn grow" id="printShare" disabled data-icon="print">Print QR</button>
+        </div>
+        <a class="btn" id="shareLink" target="_blank" rel="noopener" data-icon="ticket"><span id="shareLinkLabel">Open link</span></a>
+        <small id="handoffHint" hidden>Keep this link private. Anyone with it can view the ticket.</small>
+        <button class="btn" id="temporaryQr" data-icon="clock" hidden>Create short-lived join QR</button>
+        <a class="btn" id="openDisplay" href="/display" target="_blank" rel="noopener" data-icon="public">Open public display</a>
+      </div>
+    </dialog>
 
     <div id="messages">
       <p id="error" role="alert"></p>

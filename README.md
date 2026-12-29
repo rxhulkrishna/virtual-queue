@@ -27,7 +27,7 @@ The frontend and backend live in one repository. One Node process serves both on
 
 ### API contract
 
-Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to `main`. Staff counter actions accept a `counter` slug and default to `counter-1`. Transfers require explicit queue and counter slugs. Protected staff routes accept the staff session cookie, an API bearer session token or the local demo key. Ticket keys are 32 random bytes encoded as 64 lowercase hexadecimal characters. Keep ticket keys, arrival codes and passwords in request bodies.
+Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to `main`. Staff counter actions accept a `counter` slug. Dashboard reads and calls default to the first assigned counter. Transfers require explicit queue and counter slugs. Protected staff routes accept the staff session cookie, an API bearer session token or the local demo key. Ticket keys are 32 random bytes encoded as 64 lowercase hexadecimal characters. Keep ticket keys, arrival codes and passwords in request bodies.
 
 | Route | Purpose |
 | --- | --- |
@@ -35,6 +35,8 @@ Use JSON POST requests. Queue-aware routes accept a `queue` slug and default to 
 | `/api/display`, `/api/queue` | Public queue summary, pause state and public called numbers with destinations. The legacy summary exposes one current number. |
 | `/api/join`, `/api/ticket` | Join with a retry key and optional venue join code, or open an existing private ticket. |
 | `/api/ticket/action` | Leave while waiting, or defer once to the end of the queue. |
+| `/api/admin/bootstrap`, `/api/admin/platform` | Set up the product administrator, then manage companies and access. |
+| `/api/setup`, `/api/admin/settings` | Activate an invitation or manage company settings as a company administrator. |
 | `/api/staff/login`, `/api/staff/logout`, `/api/staff/profile` | Start or end a staff session and list accessible queues. |
 | `/api/staff/queue`, `/api/staff/walk-in` | Load scoped staff controls and create a walk-in that can be shared privately. |
 | `/api/staff/call`, `/api/staff/visit`, `/api/staff/check-in` | Assign the next ticket, update a visit or verify an arrival code. |
@@ -124,7 +126,7 @@ The pilot uses the current stack on a single host. The following upgrades are re
 | Frontend | HTML, CSS, JavaScript modules | Adopt React with TypeScript and [Vite](https://vite.dev/guide/) when arrival, deferral and display screens need shared components. |
 | Backend | Node.js HTTP and JavaScript | Use TypeScript and [Fastify route schemas](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/) as the API grows. Keep the queue service independent of the web framework. |
 | Data | SQLite on local disk | Choose managed PostgreSQL before running multiple app hosts. Use [row locks](https://www.postgresql.org/docs/current/explicit-locking.html) on a venue queue inside transactions and test simultaneous calls again. |
-| Staff identity | Configured individual accounts and expiring sessions, with a local demo key | Evaluate managed identity such as [Supabase Auth](https://supabase.com/docs/guides/auth) before a broader rollout. Preserve queue-scoped authorization. |
+| Staff identity | Database-backed accounts, one-time setup links and expiring sessions, with an optional local demo key | Evaluate managed identity such as [Supabase Auth](https://supabase.com/docs/guides/auth) before a broader rollout. Preserve queue-scoped authorization. |
 | Verification | Node test runner and Playwright | Keep both suites and run them in CI on pull requests. Add cross-venue access tests before enabling another venue. |
 
 ## Staff sessions
@@ -159,10 +161,71 @@ Use the [pilot rehearsal checklist](docs/pilot-rehearsal.md) to verify the visit
 
 Use Node.js 24.15 or later and a current Chromium browser. The server uses Node HTTP and built-in SQLite. The QR packages encode and scan locally. Playwright is used for automated browser checks.
 
-In Bash, from the repository root, enter a long random staff key from your password manager (at least 16 ASCII characters). Keep it for staff sign-in.
+### First sign-in to Product administration
+
+Start the app with `npm start` from the repository root. Run `npm ci` once if dependencies are missing. Before upgrading an existing installation, stop the old server and back up its database.
+
+1. Open the private file `data/queue.sqlite.admin-setup.txt` on the server computer. For a custom `QUEUE_DB`, look beside that file for the same name with `.admin-setup.txt` appended.
+2. Open the full link in your browser. Choose the product administrator username and a password of 16–256 characters. Save these in your password manager.
+3. Sign in at [Product administration](http://127.0.0.1:3000/admin). Use this address for subsequent visits.
+
+The initial link is available only to the local file owner. It expires after 24 hours. Restart the app to refresh an expired link before the first sign-in. Once the product administrator is created, the server invalidates the link and removes the setup file. This installation supports one product administrator. Keep the file private and never share it as a company invitation.
+
+**Existing pilot.** When using the existing default database without an explicit staff key or environment configuration, the first start picks up `data/pilot-local.json` automatically. With a custom database, supply the original `QUEUE_PILOT_CONFIG` on the first start. Existing queue IDs, memberships, ticket order, active visits and recovery keys are preserved. Imported staff sign in again after migration. Once imported, settings and credentials come from SQLite. Remove the environment variable from normal startup and protect the original file as a secret.
+
+### Manage companies and accounts in the browser
+
+- **Add company** creates a company and its first administrator together. Check the permanent company ID and choose an unused username. Copy the private setup link and deliver it directly to that person. The app does not email links.
+- **Add admin** grants access to all current and future queues of the selected company. For an imported company, use this action to create its first administrator.
+- **Add staff** becomes available when the company has active queues. Select the queues the staff member can operate.
+- **Change queues** replaces a staff member's assignments and ends their current sessions. They can sign in again with the same password.
+- **Reissue link** replaces an unused or expired invitation. Only the latest link works. Once someone activates an account, a new setup link cannot be issued for it.
+- **Disable** ends access and cancels any unused link. Confirm the username and company before disabling an account. Use a new username if you need a replacement account.
+
+Company and account searches narrow the list. Use **Refresh accounts** after someone activates an invitation or configures new queues. The product administrator can manage access across companies. Company administrators configure service locations and queues, and staff operate counters. Product administration does not grant access to queue actions, private tickets or company settings.
+
+**Activate an invitation.** The recipient opens the private link, sets a password and signs in at [Staff access](http://127.0.0.1:3000/staff). Links work once and expire after 24 hours. A loopback link only works on the server computer. Browser invitations use the current origin. Keep accounts separate by using different browser profiles when testing multiple roles. Setup secrets are stored as hashes in SQLite. Passwords use salted scrypt verifiers.
+
+**Configure a company.** Administrators with no active queues land on **Company settings**. Other administrators can open it from the staff dashboard. Add a location, add its counters, then add a queue. Confirm the permanent queue ID before saving. Queue IDs are unique across the installation. Location IDs belong to a company and counter IDs belong to a location. Use up to 64 lowercase letters, digits and single separating hyphens. Selecting the same counter for two queues shares its occupancy and breaks. Select separate counters for independent service.
+
+Use **Join QR** to print or copy the public link and **Public display** to open the board. For restricted entry, issue a temporary QR from the queue's staff dashboard. The public pages have no staff navigation. Visitors can still open a specific public queue or board without signing in. Private tickets require their full link. Staff can open only their assigned dashboards and company administrators can manage only their own company. New installations have no public demo queue. Use the links from settings for each queue.
+
+Archive a queue to take it out of service and restore it to reuse its links. The server blocks archiving and prefix changes while visits are waiting, called or in service. Complete or transfer visits before detaching their counter. Locations and counters can be renamed and counters can be unassigned. These actions preserve historical records.
+
+### Optional operator commands
+
+The browser handles normal account administration. The existing local operator commands remain available for automation using the same database. Run them from the repository root and use the same `QUEUE_DB` as the server. The default is `data/queue.sqlite`. Set `QUEUE_ORIGIN` to override the local origin for links printed by these commands. The examples below assume the listed queues already exist. Usernames are globally unique, start with a lowercase letter or digit and can also contain dots, hyphens and underscores, up to 64 characters.
+
+| Command after `node backend/operator.js` | Effect |
+| --- | --- |
+| `company north "North Clinic" north.admin` | Create North Clinic and its first administrator. |
+| `import` | Import the original `QUEUE_PILOT_CONFIG` once before configuring a database. |
+| `admin north second.admin` | Add an administrator for all current and future queues in North Clinic. |
+| `staff north alex north-general` | Create a staff account with one or more space-separated queue IDs and print its setup link. |
+| `reissue alex` | Replace a pending setup link. The old link immediately stops working. |
+| `assign alex north-general north-billing` | Replace the staff member's queue list and revoke existing sessions. |
+| `disable alex` | Disable the account, cancel pending setup and revoke its sessions. |
+
+New staff accounts belong to one company. Imported staff with explicit assignments across multiple companies retain those assignments. Replace those accounts with separate per-company accounts before changing access. Disable the old account after checking the replacements. Reissue applies only to pending accounts. For an activated account that cannot sign in, provision a replacement and disable the old account.
+
+### Setup and settings API
+
+- POST `/api/admin/bootstrap` with `{token,username,password}` to create the first product administrator. The one-use token comes from the private local file. Sign in separately.
+- POST `{}` to `/api/admin/platform` as the product administrator to read `{revision,companies,accounts}`. Each company includes its queues. Accounts show the username, role, company, assignments and activation status.
+- For changes, send the last `revision`, `action` and `username`. The actions `company`, `admin` and `staff` also take `companyId`. Supply `label` for a new company and `queues` for `staff` or `assign`. Use `disable` to revoke access and `reissue` to replace an unused link. Only invitation responses include a new `setupToken`. After a conflict, refresh the account list before submitting again.
+- POST `/api/setup` with `{token,password}` from the setup link fragment. It returns `{username,role,companyId}`. Expired, replaced and consumed links return 410. Sign in separately.
+- Login and profile responses include the role (`product`, `admin` or `staff`), company ID and accessible queue profiles. The server resolves permissions from the session on each protected request. Send the current username as `X-Staff-Username` with browser session requests.
+- POST `{}` to `/api/admin/settings` to read `{company,revision,locations,counters,queues}`. Only company administrators can access it. The authenticated account determines the company.
+- To save, POST `{action,revision,create,value}` to that endpoint with the last revision and the full item. Use `create: true` for new locations, counters or queues. The action is `company`, `location`, `counter` or `queue`. Each item contains `id` and `label`. Counters and queues include the location ID in `location`. Queues also carry `ticketPrefix`, `counters` (counter IDs), `capacity` and `returnSeconds` (nullable positive integers), and boolean `joinCodeRequired`, `allowJoinWhilePaused` and `enabled`.
+- Saves return the updated snapshot. A conflicting revision returns 409. Reload and check current settings before resubmitting. The same edit retried at the immediately preceding revision succeeds if the item already matches. Changes to capacity on the staff dashboard also advance the company revision.
+
+### Local demo with a staff key
+
+For an isolated demo database with the original main queue, enter a long random staff key from your password manager (at least 16 ASCII characters). Keep it for staff sign-in.
 
 ```bash
 npm ci
+export QUEUE_DB=data/demo.sqlite
 read -rsp 'Staff key: ' STAFF_KEY
 echo
 export STAFF_KEY
@@ -185,9 +248,9 @@ Open [the visitor page](http://127.0.0.1:3000/) and [staff access](http://127.0.
 - To move a called or in-service ticket, open the blue ticket’s three-dot menu, select **Transfer ticket**, choose an available counter and confirm. The visitor ticket and public display update on their next refresh. Your dashboard stays at the original counter, which is now free. The counter name dropdown only changes your view.
 - Open the profile for account details and **Sign out**. Visitor and public display links open in separate tabs so the staff session stays open. **Fullscreen** on the public display hides navigation.
 
-### Configure pilot accounts and locations
+### Legacy pilot import format
 
-Set `QUEUE_PILOT_CONFIG` to JSON with `queues` and `staff` arrays. Use the local demo key for a quick rehearsal or omit it when provisioning individual accounts. Queue IDs are unique across the installation. The `main` queue belongs to the original demo location so upgrading cannot reassign old tickets to a different company. Other queue IDs can use their own company and location.
+For a one-time import, set `QUEUE_PILOT_CONFIG` to JSON with `queues` and `staff` arrays. Use the local demo key for a quick rehearsal or omit it when provisioning individual accounts. Queue IDs are unique across the installation. The `main` queue belongs to the original demo location so upgrading cannot reassign old tickets to a different company. Other queue IDs can use their own company and location.
 
 ```bash
 read -rsp 'Pilot operator password: ' PILOT_OPERATOR_PASSWORD
@@ -209,7 +272,7 @@ JS
 unset PILOT_OPERATOR_PASSWORD
 ```
 
-Set `ticketPrefix` to one uppercase letter from `A` to `Z` for each queue. The default is `A`. A configuration change takes effect after a restart and changes the displayed label of existing tickets in that queue. Apply prefix changes between service periods and use the same configuration across server processes. Queue snapshots and staff queue profiles expose `ticketPrefix`. Compact responses may omit the default `A`. Numeric ticket fields, links and ordering remain the same.
+Set `ticketPrefix` to one uppercase letter from `A` to `Z` for each queue. The default is `A`. Change the prefix in Company settings between service periods. New tickets use the new prefix immediately. Existing receipts retain the issued prefix. Queue snapshots and staff queue profiles expose `ticketPrefix`. Compact responses may omit the default `A`. Numeric ticket fields, links and ordering remain the same.
 
 Use a unique operator password of at least 16 characters. Supply configuration through the deployment's secret store and keep it out of Git. Set `joinCodeRequired` for a queue that uses staff-issued short-lived links. With that setting, staff select **Create join QR** on the dashboard. Issuing a code replaces the previous one for the queue. For unrestricted queues, **Join QR** shows the reusable link and offers **Create short-lived join QR**.
 
@@ -217,7 +280,7 @@ Each queue can set `allowJoinWhilePaused: true` to keep accepting visitors durin
 
 ### Database setup and migration
 
-Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Schema version 9 adds display announcements and a queue-local revision for live playback. Existing visits retain their state and do not generate announcements on upgrade. Schema version 8 adds queue policies, counter closures, break details and revisions. It preserves existing tickets, pauses and queue limits. Schema version 7 adds queue revision counters and triggers for live updates. It preserves existing ticket numbers, links, counters and intake settings. Version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
+Startup applies the SQL migrations under `backend/database/migrations/` in a transaction. Version 12 adds the product administrator role and one-time initial setup while retaining company accounts and assignments. Versions 10 and 11 add database-backed accounts, setup links, queue prefixes, company settings revisions and ticket prefix history. Follow the existing pilot instructions above to import the original configuration. Schema version 9 adds display announcements and a queue-local revision for live playback. Existing visits retain their state and do not generate announcements on upgrade. Schema version 8 adds queue policies, counter closures, break details and revisions. It preserves existing tickets, pauses and queue limits. Schema version 7 adds queue revision counters and triggers for live updates. It preserves existing ticket numbers, links, counters and intake settings. Version 6 adds queue intake settings to version 5. Existing queues default to open intake with unlimited waiting capacity. Pause settings are unchanged. The separate P2 branch uses different migrations with overlapping version numbers. Keep its database separate.
 
 Schema version 5 adds the `ticket_transfers` history table. It stores each move’s ticket, queue, source, destination, time, hashed request ID and operator username (null for local-key access). Existing ticket rows are unchanged.
 

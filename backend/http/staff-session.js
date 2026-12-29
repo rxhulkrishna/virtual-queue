@@ -1,4 +1,4 @@
-import { fail } from './routes.js'
+import { fail } from './errors.js'
 
 const COOKIE_NAME = 'vq_staff'
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -54,7 +54,7 @@ export function handleStaffSession({ path, body, request, response, route, staff
     return { username: body.username, ...session }
   }
 
-  const staff = path.startsWith('/api/staff/') || (path === '/api/events' && body.view === 'staff')
+  const staff = path.startsWith('/api/staff/') || path.startsWith('/api/admin/') || (path === '/api/events' && body.view === 'staff')
   if (!staff || authorization !== undefined) return dispatch(authorization)
   const token = staffCookie(headers.cookie)
 
